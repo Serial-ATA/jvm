@@ -498,6 +498,15 @@ impl ThreadStack {
 			cur: self.len(),
 		}
 	}
+
+	fn do_pop(&mut self) -> Operand<Reference> {
+		assert!(!self.is_empty(), "stack underflow");
+		unsafe {
+			let op = *self.cur;
+			self.cur = self.cur.sub(1);
+			op
+		}
+	}
 }
 
 impl<'a> IntoIterator for &'a ThreadStack {
@@ -541,14 +550,10 @@ impl StackLike<Reference> for ThreadStack {
 		self.push_op(Operand::Reference(reference))
 	}
 
+	// NOTE: This is a *logical* pop to keep the runtime simple. It doesn't follow the spec
+	//       w.r.t category 2 types (unlike `pop2` below).
 	fn pop(&mut self) -> Operand<Reference> {
-		assert!(!self.is_empty(), "stack underflow");
-		let op = unsafe {
-			let op = *self.cur;
-			self.cur = self.cur.sub(1);
-			op
-		};
-
+		let op = self.do_pop();
 		if op == Operand::Empty {
 			let op = self.pop();
 			match op {
@@ -563,7 +568,31 @@ impl StackLike<Reference> for ThreadStack {
 	}
 
 	fn pop2(&mut self) {
-		self.pop();
+		let op = self.do_pop();
+
+		if op == Operand::Empty {
+			// Form 2:
+			//
+			// ..., value →
+			//
+			// ...
+			//
+			// where value is a value of a category 2 computational type
+			let op = self.pop();
+			debug_assert!(
+				op.is_long() || op.is_double(),
+				"Expected long or double to occupy stack slot!"
+			);
+			return;
+		}
+
+		// Form 1:
+		//
+		// ..., value2, value1 →
+		//
+		// ...
+		//
+		// where each of value1 and value2 is a value of a category 1 computational type
 		self.pop();
 	}
 
@@ -624,7 +653,10 @@ impl StackLike<Reference> for ThreadStack {
 	}
 
 	fn pop_double(&mut self) -> f64 {
-		let op = self.pop();
+		let empty = self.do_pop();
+		debug_assert_eq!(empty, Operand::Empty);
+
+		let op = self.do_pop();
 		match op {
 			Operand::Double(double) => double,
 			_ => panic!("Unexpected operand type, wanted `double` got {:?}", op),
@@ -632,7 +664,10 @@ impl StackLike<Reference> for ThreadStack {
 	}
 
 	fn pop_long(&mut self) -> s8 {
-		let op = self.pop();
+		let empty = self.do_pop();
+		debug_assert_eq!(empty, Operand::Empty);
+
+		let op = self.do_pop();
 		match op {
 			Operand::Long(long) => long,
 			_ => panic!("Unexpected operand type, wanted `long` got {:?}", op),
