@@ -461,12 +461,12 @@ impl JavaThread {
 			return;
 		}
 
-		self.stash_and_reset_pc();
-
 		if method.is_native() {
 			self.invoke_native(method);
 			return;
 		}
+
+		self.stash_and_reset_pc();
 
 		match Frame::new(self, method) {
 			Throws::Ok(frame) => {
@@ -498,6 +498,8 @@ impl JavaThread {
 				return;
 			},
 		}
+
+		self.stash_and_reset_pc();
 
 		// TODO: remove LocalStack entirely
 		// + 1 for receiver
