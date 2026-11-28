@@ -27,7 +27,7 @@ use crate::{classes, enabled, globals, java_call};
 
 use std::cell::{Cell, UnsafeCell};
 use std::mem::MaybeUninit;
-use std::sync::atomic::{AtomicIsize, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicPtr, AtomicU8, Ordering};
 use std::thread::JoinHandle;
 
 use ::jni::env::JniEnv;
@@ -84,6 +84,9 @@ pub struct JavaThread {
 	pending_exception: UnsafeCell<Option<Reference>>,
 	state: AtomicU8,
 
+	/// `java.lang.Thread#scopedValueCache()`
+	scoped_value_cache: AtomicPtr<()>,
+
 	/// Live JNI object references, local to this thread
 	///
 	/// See [`Self::jni_refs()`]
@@ -127,6 +130,8 @@ impl JavaThread {
 
 			pending_exception: UnsafeCell::new(None),
 			state: AtomicU8::new(JavaThreadState::Running as u8),
+
+			scoped_value_cache: AtomicPtr::null(),
 
 			jni_refs: JniObjectStorage::default(),
 
@@ -332,6 +337,14 @@ impl JavaThread {
 		}
 
 		classes::java::lang::String::extract(name.extract_class())
+	}
+
+	/// Get a reference to the `scopedValueCache`
+	///
+	/// See `java.lang.Thread#scopedValueCache`
+	pub fn scoped_value_cache(&self) -> Reference {
+		let ptr = self.scoped_value_cache.load(Ordering::Relaxed);
+		unsafe { Reference::from_raw(ptr) }
 	}
 }
 

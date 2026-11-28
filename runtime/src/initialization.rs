@@ -38,7 +38,7 @@ pub enum InitializationError {
 ///
 /// See [`InitializationError`].
 pub fn create_java_vm(args: Option<&JavaVMInitArgs>) -> Result<JavaVm, InitializationError> {
-    platform::time::init();
+	platform::time::init();
 
 	let options = match args {
 		Some(args) => unsafe { JvmOptions::load(args) }

@@ -84,23 +84,27 @@ pub extern "C" fn createLong(
 		throw_with_ret!(JObject::null(), thread, IllegalArgumentException);
 	}
 
-    // Begin the hacks...
-    let Ok(byte_buffer_class) = env.find_class("java/nio/ByteBuffer") else {
-        thread.discard_pending_exception();
-        return JObject::null();
-    };
+	// Begin the hacks...
+	let Ok(byte_buffer_class) = env.find_class("java/nio/ByteBuffer") else {
+		thread.discard_pending_exception();
+		return JObject::null();
+	};
 
-    let Ok(allocate_direct) = env.get_static_method_id(byte_buffer_class, "allocateDirect", "(I)Ljava/nio/ByteBuffer;") else {
-        thread.discard_pending_exception();
-        return JObject::null();
-    };
+	let Ok(allocate_direct) = env.get_static_method_id(
+		byte_buffer_class,
+		"allocateDirect",
+		"(I)Ljava/nio/ByteBuffer;",
+	) else {
+		thread.discard_pending_exception();
+		return JObject::null();
+	};
 
-    let Ok(ret) = env.call_static_object_method(byte_buffer_class, allocate_direct, [8]) else {
-        thread.discard_pending_exception();
-        return JObject::null();
-    };
+	let Ok(ret) = env.call_static_object_method(byte_buffer_class, allocate_direct, [8]) else {
+		thread.discard_pending_exception();
+		return JObject::null();
+	};
 
-    ret
+	ret
 }
 
 #[jni_call]

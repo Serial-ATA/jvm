@@ -145,8 +145,11 @@ pub extern "C" fn JVM_SetNativeThreadName(_env: JniEnv, _thread: JObject, _name:
 }
 
 #[jni_call]
-pub extern "C" fn JVM_ScopedValueCache(_env: JniEnv, _class: JClass) -> JObject {
-	todo!()
+pub extern "C" fn JVM_ScopedValueCache(env: JniEnv, _class: JClass) -> JObject {
+	let thread = unsafe { env.thread() };
+
+	let cache = thread.scoped_value_cache();
+	thread.jni_refs().allocate_wrapped(cache)
 }
 
 #[jni_call]
