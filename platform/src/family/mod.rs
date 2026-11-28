@@ -5,6 +5,8 @@ pub mod containers;
 pub mod env;
 pub mod libs;
 pub mod properties;
+pub mod time;
+
 // `target_family` specific exports
 
 cfg_select! {

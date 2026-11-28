@@ -7,5 +7,5 @@ use super::windows::containers as imp;
 
 /// Whether the VM is (assumed) to be running in a container
 pub fn is_containerized() -> bool {
-	false
+	imp::is_containerized()
 }

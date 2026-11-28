@@ -9,10 +9,10 @@ use crate::classes;
 use crate::objects::instance::array::ObjectArrayInstanceRef;
 use crate::objects::reference::Reference;
 
+use ::jni::env::JniEnv;
 use ::jni::objects::{JObjectArray, JString};
 use ::jni::sys::jvalue;
 use instructions::Operand;
-use jni::env::JniEnv;
 
 pub mod array;
 pub mod class;
@@ -25,6 +25,7 @@ pub mod nio;
 pub mod object;
 pub mod references;
 use crate::thread::JavaThread;
+use crate::thread::exceptions::{Throws, throw};
 use references::JObjectExt;
 
 pub mod reflection;
@@ -57,15 +58,17 @@ pub trait JniStringExt {
 	/// The `JString` is assumed to point to a valid `java/lang/String` object.
 	///
 	/// [`java::lang::String::extract()`]: classes::java::lang::String::extract
-	unsafe fn extract(&self) -> String;
+	unsafe fn extract(&self) -> Throws<String>;
 }
 
 impl JniStringExt for JString {
-	unsafe fn extract(&self) -> String {
+	unsafe fn extract(&self) -> Throws<String> {
 		let Some(string_ref) = (unsafe { self.to_reference() }) else {
-			panic!("`JString` is null")
+			throw!(@DEFER NullPointerException);
 		};
-		classes::java::lang::String::extract(string_ref.extract_class())
+		Throws::Ok(classes::java::lang::String::extract(
+			string_ref.extract_class(),
+		))
 	}
 }
 
