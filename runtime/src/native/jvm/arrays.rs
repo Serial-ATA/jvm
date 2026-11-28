@@ -33,7 +33,7 @@ pub extern "C" fn JVM_IsAtomicArray(_env: JniEnv, _array: JArray) -> jboolean {
 
 #[jni_call]
 pub extern "C" fn JVM_IsFlatArray(_env: JniEnv, _array: JArray) -> jboolean {
-	todo!()
+	false // TODO: Value class support
 }
 
 #[jni_call]
