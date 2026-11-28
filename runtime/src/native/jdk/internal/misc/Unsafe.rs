@@ -607,12 +607,20 @@ extern "C" fn freeMemory0(
 extern "C" fn setMemory0(
 	_env: JniEnv,
 	_this: JObject, // jdk.internal.misc.Unsafe
-	_object: JObject,
-	_offset: jlong,
-	_bytes: jlong,
-	_value: jbyte,
+	object: JObject,
+	offset: jlong,
+	bytes: jlong,
+	value: jbyte,
 ) {
-	unimplemented!("jdk.internal.misc.Unsafe#setMemory0")
+	debug_assert!(bytes >= 0 && offset >= 0);
+	if bytes == 0 {
+		return; // Nothing to do
+	}
+
+	let object = unsafe { object.to_reference_maybe_null() };
+	let ptr = unsafe { object.field_base().add(offset as usize) };
+
+	unsafe { ptr.write_bytes(value as u8, bytes as usize) }
 }
 
 #[jni_call]
