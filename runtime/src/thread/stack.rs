@@ -733,8 +733,8 @@ impl StackLike<Reference> for ThreadStack {
 		// ..., value1, value2, value1
 		//
 		// where value1 is a value of a category 1 computational type and value2 is a value of a category 2 computational type (§2.11.1).
-		assert!(!matches!(value1, Operand::Long(_) | Operand::Double(_)));
-		assert!(matches!(value2, Operand::Long(_) | Operand::Double(_)));
+		debug_assert!(!matches!(value1, Operand::Long(_) | Operand::Double(_)));
+		debug_assert!(matches!(value2, Operand::Long(_) | Operand::Double(_)));
 
 		self.push_op(value1);
 		self.push_op(value2);
@@ -758,7 +758,7 @@ impl StackLike<Reference> for ThreadStack {
 		}
 
 		let value2 = self.pop();
-		assert!(!matches!(value2, Operand::Long(_) | Operand::Double(_)));
+		debug_assert!(!matches!(value2, Operand::Long(_) | Operand::Double(_)));
 
 		// Form 1:
 		//
@@ -774,7 +774,42 @@ impl StackLike<Reference> for ThreadStack {
 	}
 
 	fn dup2_x1(&mut self) {
-		todo!()
+		let value1 = self.pop();
+		let value2 = self.pop();
+
+		// Form 2:
+		//
+		// ..., value2, value1 →
+		//
+		// ..., value1, value2, value1
+		//
+		// where value1 is a value of a category 2 computational type and value2 is a value of a category 1 computational type
+		if matches!(value1, Operand::Long(_) | Operand::Double(_)) {
+			debug_assert!(!matches!(value2, Operand::Long(_) | Operand::Double(_)));
+
+			self.push_op(value1);
+			self.push_op(value2);
+			self.push_op(value1);
+			return;
+		}
+
+		let value3 = self.pop();
+
+		debug_assert!(!matches!(value2, Operand::Long(_) | Operand::Double(_)));
+		debug_assert!(!matches!(value3, Operand::Long(_) | Operand::Double(_)));
+
+		// Form 1:
+		//
+		// ..., value3, value2, value1 →
+		//
+		// ..., value2, value1, value3, value2, value1
+		//
+		// where value1, value2, and value3 are all values of a category 1 computational type
+		self.push_op(value2);
+		self.push_op(value1);
+		self.push_op(value3);
+		self.push_op(value2);
+		self.push_op(value1);
 	}
 
 	fn dup2_x2(&mut self) {
