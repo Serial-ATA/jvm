@@ -173,7 +173,7 @@ impl CliOption for ClassPath {
 			return Err(Error::MissingClasspath(variant));
 		};
 
-		args.options.set_classpath(&cp);
+		args.options.set_classpath(cp);
 		Ok(())
 	}
 }

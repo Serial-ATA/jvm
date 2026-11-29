@@ -85,7 +85,7 @@ impl Args {
 		}
 
 		if let Some(classpath) = handle_var_error(std::env::var("CLASSPATH"))? {
-			self.options.set_classpath(&classpath);
+			self.options.set_classpath(classpath);
 		}
 
 		Ok(())
@@ -130,11 +130,11 @@ impl Args {
 
 		match &mut args.launch_target {
 			Some(LaunchTarget::Jar(jar_name)) => {
-				args.options.set_classpath(jar_name);
+				args.options.append_classpath(jar_name);
 			},
 			None => {
-				if !args.options.specified_classpath {
-					args.options.set_classpath(".");
+				if args.options.specified_classpath.is_none() {
+					args.options.set_classpath(String::from("."));
 				}
 
 				let Some(target) = cli_args.peek() else {
@@ -164,23 +164,36 @@ impl Args {
 			_ => {},
 		}
 
+		let classpath = args.options.specified_classpath.as_deref().unwrap_or(".");
+		args.options
+			.add_system_property(format!("-Djava.class.path={classpath}"));
+
+		// Everything else goes to the program
+		args.args = cli_args.collect();
+
 		Ok(args)
 	}
 }
 
 #[derive(Debug, Default)]
 pub struct JVMOptions {
-	specified_classpath: bool,
+	specified_classpath: Option<String>,
 	system_properties: Option<Vec<String>>,
 	extra_args: Vec<String>,
 }
 
 impl JVMOptions {
-	fn set_classpath(&mut self, classpath: &str) {
-		self.specified_classpath = true;
+	fn set_classpath(&mut self, classpath: String) {
+		self.specified_classpath = Some(classpath);
+	}
 
-		let prop = format!("-Djava.class.path={classpath}");
-		self.add_system_property(prop);
+	fn append_classpath(&mut self, classpath: &str) {
+		if let Some(specified_classpath) = self.specified_classpath.as_mut() {
+			*specified_classpath = format!("{specified_classpath}:{classpath}");
+			return;
+		}
+
+		self.specified_classpath = Some(classpath.to_string());
 	}
 
 	fn add_system_property(&mut self, property: impl Into<String>) {
