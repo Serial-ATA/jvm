@@ -6,6 +6,7 @@ use crate::objects::method::Method;
 use crate::objects::reference::Reference;
 use crate::thread::JavaThread;
 
+use std::cell::SyncUnsafeCell;
 use std::collections::LinkedList;
 use std::marker::ConstParamTy;
 use std::ptr::NonNull;
@@ -206,6 +207,7 @@ const CHUNK_SIZE: usize = 16384;
 
 struct Chunk {
 	slots: [Slot; CHUNK_SIZE],
+	index: usize,
 }
 
 impl Chunk {
@@ -213,17 +215,19 @@ impl Chunk {
 	///
 	/// Returns a pointer to the slot and a boolean indicating whether the chunk is exhausted
 	fn push(&mut self, slot: Slot) -> (*const Slot, bool) {
-		match self.slots.iter_mut().find(|s| matches!(s, Slot::Empty)) {
-			Some(empty) => {
-				*empty = slot;
+		debug_assert!(self.index < CHUNK_SIZE);
 
-				let slot_ptr = std::ptr::from_ref(empty);
-				let full = unsafe { slot_ptr.offset_from_unsigned(self.slots.as_ptr()) }
-					== (CHUNK_SIZE - 1);
-				(slot_ptr, full)
-			},
-			None => unreachable!("chunk should not be exhausted"),
-		}
+		let slot_ptr = unsafe {
+			let ptr = self.slots.as_mut_ptr().add(self.index);
+			*ptr = slot;
+
+			ptr
+		};
+
+		self.index += 1;
+		let full = self.index == CHUNK_SIZE;
+
+		(slot_ptr, full)
 	}
 }
 
@@ -231,6 +235,7 @@ impl Default for Chunk {
 	fn default() -> Self {
 		Self {
 			slots: [Slot::Empty; CHUNK_SIZE],
+			index: 0,
 		}
 	}
 }
@@ -239,7 +244,7 @@ impl Default for Chunk {
 pub struct JniObjectStorage<
 	const REFERENCE_TYPE: ObjectReferenceType = { ObjectReferenceType::Local },
 > {
-	references: Mutex<LinkedList<Chunk>>,
+	references: SyncUnsafeCell<LinkedList<Chunk>>,
 }
 
 impl<const REFERENCE_TYPE: ObjectReferenceType> Default for JniObjectStorage<REFERENCE_TYPE> {
@@ -248,12 +253,20 @@ impl<const REFERENCE_TYPE: ObjectReferenceType> Default for JniObjectStorage<REF
 		list.push_front(Chunk::default());
 
 		Self {
-			references: Mutex::new(list),
+			references: SyncUnsafeCell::new(list),
 		}
 	}
 }
 
 impl<const REFERENCE_TYPE: ObjectReferenceType> JniObjectStorage<REFERENCE_TYPE> {
+	unsafe fn references(&self) -> &mut LinkedList<Chunk> {
+		debug_assert!(
+			REFERENCE_TYPE == ObjectReferenceType::Global
+				|| JavaThread::current().jni_refs().references.get() == self.references.get()
+		);
+		unsafe { &mut *self.references.get() }
+	}
+
 	/// Allocate a new JNI object reference for the given `target`
 	pub fn allocate<T>(&self, target: T) -> T::JniTarget
 	where
@@ -263,15 +276,16 @@ impl<const REFERENCE_TYPE: ObjectReferenceType> JniObjectStorage<REFERENCE_TYPE>
 			return T::null(); // No need to allocate nulls
 		};
 
-		let mut refs = self.references.lock().unwrap();
 		let slot = Slot::Occupied(ForceSendSync(target_ptr));
 
-		let (target_entry, full) = refs
+		let references = unsafe { self.references() };
+		let (target_entry, full) = references
 			.back_mut()
 			.expect("should always have a chunk")
 			.push(slot);
 		if full {
-			refs.push_back(Chunk::default());
+			// Allocate a new chunk
+			references.push_back(Chunk::default());
 		}
 
 		let new_obj_ptr = (target_entry as usize | REFERENCE_TYPE as usize) as *mut *mut ();
@@ -293,13 +307,15 @@ impl<const REFERENCE_TYPE: ObjectReferenceType> JniObjectStorage<REFERENCE_TYPE>
 		let (ty, target) = split_jni_ref(obj.cast());
 		assert_eq!(ty, REFERENCE_TYPE);
 
-		let refs = self.references.lock().unwrap();
-		unsafe { std::ptr::write(target.cast::<Slot>(), Slot::Empty) };
+		unsafe {
+			let refs = self.references();
+			std::ptr::write(target.cast::<Slot>(), Slot::Empty);
+		}
 	}
 }
 
-static GLOBAL_REFERENCES: LazyLock<JniObjectStorage<{ ObjectReferenceType::Global }>> =
-	LazyLock::new(JniObjectStorage::default);
+static GLOBAL_REFERENCES: LazyLock<Mutex<JniObjectStorage<{ ObjectReferenceType::Global }>>> =
+	LazyLock::new(|| Mutex::new(JniObjectStorage::default()));
 
 /// Methods for JNI object handles
 pub trait JObjectExt {
@@ -457,7 +473,7 @@ pub extern "system" fn NewGlobalRef(env: *mut JNIEnv, lobj: jobject) -> jobject 
 		return std::ptr::null_mut();
 	};
 
-	GLOBAL_REFERENCES.allocate(obj)
+	GLOBAL_REFERENCES.lock().unwrap().allocate(obj)
 }
 
 #[unsafe(no_mangle)]
@@ -466,7 +482,7 @@ pub extern "system" fn DeleteGlobalRef(env: *mut JNIEnv, gref: jobject) {
 		return;
 	}
 
-	GLOBAL_REFERENCES.deallocate(gref)
+	GLOBAL_REFERENCES.lock().unwrap().deallocate(gref)
 }
 
 #[unsafe(no_mangle)]
