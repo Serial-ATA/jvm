@@ -36,13 +36,14 @@ jobs:
     steps:
       - uses: actions/checkout@v2
       - uses: taiki-e/install-action@just
+      - uses: ./.github/actions/boot-jdk
       - uses: actions-rs/toolchain@v1
         with:
           profile: minimal
           toolchain: nightly
           override: true
       - run: just doc --all-features --no-deps
-      - run: just test --workspace --all-features --doc
+      - run: BOOT_JDK=$JAVA_HOME just test --workspace --all-features --doc
   clippy:
     name: Clippy
     runs-on: ubuntu-latest
