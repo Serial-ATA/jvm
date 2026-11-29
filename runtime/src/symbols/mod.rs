@@ -462,6 +462,7 @@ vm_symbols::define_symbols! {
 	append,
 	capacity,
 	address,
+	protectionDomain,
 
 	// Injected fields
 	loader_ptr,
