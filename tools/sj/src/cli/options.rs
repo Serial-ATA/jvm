@@ -82,6 +82,13 @@ pub static OPTIONS: LazyLock<Options> = LazyLock::new(|| Options {
 		Box::new(ShowVersionStdout),
 		Box::new(ShowVersionStderr),
 		Box::new(ClassPath),
+		Box::new(ModulePath),
+		Box::new(UpgradeModulePath),
+		Box::new(AddModules),
+		Box::new(AddExports),
+		Box::new(AddOpens),
+		Box::new(AddReads),
+		Box::new(EnableNativeAccess),
 		Box::new(DryRun),
 		Box::new(Jar),
 		// Hotspot-compat stuff
@@ -175,6 +182,210 @@ impl CliOption for ClassPath {
 
 		args.options.set_classpath(cp);
 		Ok(())
+	}
+}
+
+/// Shared between all the various `k=v` module options (e.g., `--module-path=foo`)
+///
+/// The CLI allows for shortened formats (e.g., `-p` vs `--module-path`) as well as dropping the `=`.
+/// This just normalizes the commands into their full format to make things easy for the VM to re-parse.
+fn handle_module_path_spec_opt(
+	normalized_variant: &str,
+	variant: String,
+	cli_args: &mut Peekable<std::vec::IntoIter<String>>,
+	args: &mut Args,
+) -> Result<(), Error> {
+	let Some(path) = cli_args.next() else {
+		return Err(Error::MissingModule(variant));
+	};
+
+	// Just normalizing the variants to `--module-path`
+	args.options
+		.extra_args
+		.push(format!("{normalized_variant}={path}"));
+	Ok(())
+}
+
+pub struct ModulePath;
+
+impl CliOption for ModulePath {
+	fn variants(&self) -> &'static [&'static str] {
+		&["--module-path", "-p"]
+	}
+
+	fn doc_variable(&self) -> Option<&'static str> {
+		Some("<module path>")
+	}
+
+	fn doc_short(&self) -> &'static str {
+		"The module search path(s)"
+	}
+
+	fn doc_long(&self) -> &'static str {
+		"Path(s) of exploded-module directories and zip/jar files, semicolon separated"
+	}
+
+	fn act(
+		&self,
+		variant: String,
+		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
+		args: &mut Args,
+	) -> Result<(), Error> {
+		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+	}
+}
+
+pub struct UpgradeModulePath;
+
+impl CliOption for UpgradeModulePath {
+	fn variants(&self) -> &'static [&'static str] {
+		&["--upgrade-module-path"]
+	}
+
+	fn doc_variable(&self) -> Option<&'static str> {
+		Some("<module path>")
+	}
+
+	fn doc_short(&self) -> &'static str {
+		"The module search path(s)"
+	}
+
+	fn doc_long(&self) -> &'static str {
+		"Path(s) of exploded-module directories and zip/jar files, semicolon separated"
+	}
+
+	fn act(
+		&self,
+		variant: String,
+		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
+		args: &mut Args,
+	) -> Result<(), Error> {
+		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+	}
+}
+
+pub struct AddModules;
+
+impl CliOption for AddModules {
+	fn variants(&self) -> &'static [&'static str] {
+		&["--add-modules"]
+	}
+
+	fn doc_variable(&self) -> Option<&'static str> {
+		Some("<module path>")
+	}
+
+	fn doc_short(&self) -> &'static str {
+		""
+	}
+
+	fn act(
+		&self,
+		variant: String,
+		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
+		args: &mut Args,
+	) -> Result<(), Error> {
+		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+	}
+}
+
+pub struct AddExports;
+
+impl CliOption for AddExports {
+	fn variants(&self) -> &'static [&'static str] {
+		&["--add-exports"]
+	}
+
+	fn doc_variable(&self) -> Option<&'static str> {
+		Some("<module path>")
+	}
+
+	fn doc_short(&self) -> &'static str {
+		""
+	}
+
+	fn act(
+		&self,
+		variant: String,
+		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
+		args: &mut Args,
+	) -> Result<(), Error> {
+		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+	}
+}
+
+pub struct AddOpens;
+
+impl CliOption for AddOpens {
+	fn variants(&self) -> &'static [&'static str] {
+		&["--add-opens"]
+	}
+
+	fn doc_variable(&self) -> Option<&'static str> {
+		Some("<module path>")
+	}
+
+	fn doc_short(&self) -> &'static str {
+		""
+	}
+
+	fn act(
+		&self,
+		variant: String,
+		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
+		args: &mut Args,
+	) -> Result<(), Error> {
+		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+	}
+}
+
+pub struct AddReads;
+
+impl CliOption for AddReads {
+	fn variants(&self) -> &'static [&'static str] {
+		&["--add-reads"]
+	}
+
+	fn doc_variable(&self) -> Option<&'static str> {
+		Some("<module path>")
+	}
+
+	fn doc_short(&self) -> &'static str {
+		""
+	}
+
+	fn act(
+		&self,
+		variant: String,
+		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
+		args: &mut Args,
+	) -> Result<(), Error> {
+		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+	}
+}
+
+pub struct EnableNativeAccess;
+
+impl CliOption for EnableNativeAccess {
+	fn variants(&self) -> &'static [&'static str] {
+		&["--enable-native-access"]
+	}
+
+	fn doc_variable(&self) -> Option<&'static str> {
+		Some("<module path>")
+	}
+
+	fn doc_short(&self) -> &'static str {
+		""
+	}
+
+	fn act(
+		&self,
+		variant: String,
+		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
+		args: &mut Args,
+	) -> Result<(), Error> {
+		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
 	}
 }
 

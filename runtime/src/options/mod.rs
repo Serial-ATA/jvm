@@ -107,12 +107,6 @@ impl JvmOptions {
 			let option_string_c = unsafe { CStr::from_ptr(option.optionString) };
 			let option_string = option_string_c.to_str()?;
 
-			// Special case for the crazy log syntax
-			if option_string.starts_with("-Xlog") {
-				logs.apply_option(logging::LogOption::from_str(option_string)?);
-				continue;
-			}
-
 			let mut opt_split = option_string.splitn(2, '=');
 
 			let key = opt_split.next().unwrap();

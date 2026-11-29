@@ -5,6 +5,7 @@ pub type Result<T> = core::result::Result<T, Error>;
 #[derive(Debug)]
 pub enum Error {
 	MissingClasspath(String),
+	MissingModule(String),
 	MissingJar(String),
 	NonUtf8Path,
 
@@ -17,6 +18,9 @@ impl core::fmt::Display for Error {
 		match self {
 			Self::MissingClasspath(variant) => {
 				write!(f, "Error: {variant} requires class path specification")
+			},
+			Self::MissingModule(variant) => {
+				write!(f, "Error: {variant} requires module path specification")
 			},
 			Self::MissingJar(variant) => {
 				write!(f, "Error: {variant} requires jar file specification")
