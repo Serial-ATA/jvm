@@ -237,7 +237,7 @@ impl Method {
 				return None; // New exception to bubble up instead...
 			};
 
-			if catch_type_class == class || catch_type_class.is_subclass_of(class) {
+			if class.is_subclass_of(catch_type_class) {
 				return Some(exception_handler.handler_pc as isize);
 			}
 		}
