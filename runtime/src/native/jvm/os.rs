@@ -1,5 +1,3 @@
-use crate::heap::MAX_HEAP_SIZE;
-
 use std::ffi::{CStr, c_char, c_void};
 
 use ::jni::sys::{jboolean, jint, jlong};
@@ -8,17 +6,19 @@ use native_macros::jni_call;
 
 #[jni_call(no_env)]
 pub extern "C" fn JVM_TotalMemory() -> jlong {
-	todo!()
+	crate::heap::capacity() as jlong
 }
 
 #[jni_call(no_env)]
 pub extern "C" fn JVM_FreeMemory() -> jlong {
-	todo!()
+	crate::heap::free() as jlong
 }
 
 #[jni_call(no_env)]
 pub extern "C" fn JVM_MaxMemory() -> jlong {
-	*MAX_HEAP_SIZE.get().expect("should be initialized") as jlong
+	*crate::heap::MAX_HEAP_SIZE
+		.get()
+		.expect("should be initialized") as jlong
 }
 
 #[jni_call(no_env)]

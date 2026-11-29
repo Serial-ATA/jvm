@@ -17,3 +17,14 @@ pub(crate) fn ensure_initialized() {
 	let _ = INITIAL_HEAP_SIZE.set(8 * Unit::Megabytes.scale());
 	let _ = MAX_HEAP_SIZE.set(16 * Unit::Gigabytes.scale());
 }
+
+/// The number of bytes allocated for the heap
+pub(crate) fn capacity() -> usize {
+	// TODO: actual heap things
+	*INITIAL_HEAP_SIZE.get().expect("should be initialized")
+}
+
+/// The current number of bytes free on the heap
+pub(crate) fn free() -> usize {
+	capacity()
+}
