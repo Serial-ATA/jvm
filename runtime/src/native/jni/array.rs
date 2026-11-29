@@ -1,15 +1,17 @@
 use super::references::JObjectExt;
+use crate::native::jni::JniEnvExt;
 use crate::objects::instance::array::{
 	Array, ObjectArrayInstance, PrimitiveArrayInstance, TypeCode,
 };
 use crate::objects::instance::object::Object;
 use crate::objects::reference::Reference;
 use crate::thread::JavaThread;
-use crate::thread::exceptions::{Throws, throw};
+use crate::thread::exceptions::{Throws, handle_exception, throw, throw_with_ret};
 
 use core::ffi::c_void;
 use std::ptr;
 
+use ::jni::env::JniEnv;
 use ::jni::sys::{
 	JNI_ABORT, JNI_COMMIT, JNIEnv, jarray, jboolean, jbooleanArray, jbyte, jbyteArray, jchar,
 	jcharArray, jclass, jdouble, jdoubleArray, jfloat, jfloatArray, jint, jintArray, jlong,
@@ -65,7 +67,16 @@ pub unsafe extern "system" fn GetObjectArrayElement(
 	array: jobjectArray,
 	index: jsize,
 ) -> jobject {
-	unimplemented!("jni::GetObjectArrayElement");
+	let thread = unsafe { JniEnv::from_raw(env).thread() };
+
+	let Some(array) = (unsafe { array.to_reference() }) else {
+		throw_with_ret!(ptr::null_mut(), thread, NullPointerException);
+	};
+
+	let array = array.extract_object_array();
+	let ret = handle_exception!(ptr::null_mut(), thread, array.array_get(index));
+
+	thread.jni_refs().allocate(ret)
 }
 
 #[unsafe(no_mangle)]
