@@ -380,7 +380,6 @@ vm_symbols::define_symbols! {
 	findNative_name: "findNative",
 	run_name: "run",
 
-	addClass,
 	loadClass,
 
 	getCallerClass,

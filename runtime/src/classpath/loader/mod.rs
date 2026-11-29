@@ -729,12 +729,6 @@ impl ClassLoader {
 			return Throws::Ok(());
 		}
 
-		classes::java::lang::ClassLoader::calls::addClass(
-			JavaThread::current(),
-			self,
-			class.mirror(),
-		)?;
-
 		Throws::Ok(())
 	}
 

@@ -45,7 +45,7 @@ pub extern "C" fn JVM_IsPreviewEnabled() -> jboolean {
 
 #[jni_call(no_env)]
 pub extern "C" fn JVM_IsContinuationsSupported() -> jboolean {
-	todo!()
+	false // TODO: Continuations support
 }
 
 #[jni_call(no_env)]
