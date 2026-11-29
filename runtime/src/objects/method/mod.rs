@@ -228,13 +228,14 @@ impl Method {
 				return Some(exception_handler.handler_pc as isize);
 			}
 
-			// TODO: Handle throws here, should take precedence over the current exception?
-			let catch_type_class = self
-				.class
-				.unwrap_class_instance()
-				.constant_pool
-				.get::<cp_types::Class>(exception_handler.catch_type)
-				.unwrap();
+			let Throws::Ok(catch_type_class) =
+				self.class
+					.unwrap_class_instance()
+					.constant_pool
+					.get::<cp_types::Class>(exception_handler.catch_type)
+			else {
+				return None; // New exception to bubble up instead...
+			};
 
 			if catch_type_class == class || catch_type_class.is_subclass_of(class) {
 				return Some(exception_handler.handler_pc as isize);

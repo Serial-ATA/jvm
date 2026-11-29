@@ -322,6 +322,7 @@ impl Class {
 	}
 
 	// TODO: This is expensive, requires locking. Should just be computed when the class is created.
+	/// Get a reference to the [`Package`] containing this class, if any
 	pub fn package(&self) -> Option<&Package> {
 		let package_name = self.package_name().unwrap()?;
 
@@ -330,10 +331,10 @@ impl Class {
 			package = self.loader().lookup_package(guard, package_name);
 		});
 
-		assert!(package.is_some(), "Package not found in loader");
 		package
 	}
 
+	/// Get a reference to the [`Module`] containing this class
 	pub fn module(&self) -> &'static Module {
 		let bootstrap_loader = ClassLoader::bootstrap();
 		if !bootstrap_loader.java_base().has_obj() {
