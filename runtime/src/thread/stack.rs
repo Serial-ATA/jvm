@@ -4,7 +4,7 @@ use crate::thread::exceptions::{Throws, throw};
 use std::alloc;
 use std::alloc::Layout;
 use std::fmt::Debug;
-use std::ops::Deref;
+use std::ops::{Bound, Deref, Range, RangeBounds};
 
 use common::int_types::{s4, s8};
 use instructions::{Operand, StackLike};
@@ -275,7 +275,7 @@ impl ThreadStack {
 		unsafe { self.top.offset_from_unsigned(self.cur) }
 	}
 
-	/// Get a slice of the stack from `[base..base + len]`
+	/// Get a slice of the stack for the given `range`
 	///
 	/// NOTE: The elements will be bottom-to-top
 	///
@@ -290,16 +290,45 @@ impl ThreadStack {
 	/// stack.push_int(2);
 	/// stack.push_int(3);
 	///
-	/// let slice = stack.slice(0, 3);
+	/// let slice = stack.slice(0..3);
 	/// assert_eq!(slice, &[Operand::Int(1), Operand::Int(2), Operand::Int(3)]);
 	/// ```
-	pub fn slice(&self, base: usize, len: usize) -> &[Operand<Reference>] {
-		assert!(base <= self.len() && len <= self.len());
-		unsafe {
-			// +1 since `self.base` is never a valid offset, see `Self::new()`
-			let start = self.base.add(base + 1);
-			std::slice::from_raw_parts(start, len)
+	pub fn slice<R: RangeBounds<usize>>(&self, range: R) -> &[Operand<Reference>] {
+		fn convert_range_bounds<R>(stack: &ThreadStack, range: R) -> Range<usize>
+		where
+			R: RangeBounds<usize>,
+		{
+			let len = stack.len();
+
+			let start = match range.start_bound() {
+				Bound::Included(start) => *start,
+				Bound::Excluded(start) => *start + 1,
+				Bound::Unbounded => 0,
+			};
+
+			let end = match range.end_bound() {
+				Bound::Included(end) => *end + 1,
+				Bound::Excluded(end) => *end,
+				Bound::Unbounded => len,
+			};
+
+			let range = start..end;
+			assert!(range.start <= range.end, "range start exceeds range end");
+			assert!(range.end <= len, "range extends beyond stack length");
+
+			range
 		}
+
+		fn do_slice(stack: &ThreadStack, range: Range<usize>) -> &[Operand<Reference>] {
+			let len = range.len();
+			unsafe {
+				// +1 since `self.base` is never a valid offset, see `Self::new()`
+				let start = stack.base.add(range.start + 1);
+				std::slice::from_raw_parts(start, len)
+			}
+		}
+
+		do_slice(self, convert_range_bounds(self, range))
 	}
 
 	fn full(&self) -> bool {

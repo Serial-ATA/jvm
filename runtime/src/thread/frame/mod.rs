@@ -75,10 +75,9 @@ impl Debug for Frame {
 			.field("stash", &self.stash)
 			.field(
 				"locals",
-				&self
-					.thread()
-					.stack()
-					.slice(self.locals_base, self.method.code.max_locals as usize),
+				&self.thread().stack().slice(
+					self.locals_base..self.locals_base + self.method.code.max_locals as usize,
+				),
 			)
 			.field("stack", &self.stack())
 			.finish_non_exhaustive()
@@ -349,9 +348,7 @@ impl Frame {
 		}
 
 		let stack = self.thread().stack();
-		stack
-			.slice(self.stack_base, top_of_stack - self.stack_base)
-			.to_vec()
+		stack.slice(self.stack_base..top_of_stack).to_vec()
 	}
 
 	/// Get the operand at `index`

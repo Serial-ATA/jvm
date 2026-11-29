@@ -17,7 +17,6 @@ use crate::objects::instance::class::{ClassInstance, ClassInstanceRef};
 use crate::objects::instance::object::Object;
 use crate::objects::method::Method;
 use crate::objects::reference::Reference;
-use crate::stack::local_stack::LocalStack;
 use crate::symbols::sym;
 use crate::thread::exceptions::{Exception, ExceptionKind, Throws};
 use crate::thread::frame::Frame;
@@ -26,7 +25,6 @@ use crate::thread::stack::{ThreadStack, ThreadStackHandle};
 use crate::{classes, enabled, globals, java_call};
 
 use std::cell::{Cell, UnsafeCell};
-use std::mem::MaybeUninit;
 use std::sync::atomic::{AtomicIsize, AtomicPtr, AtomicU8, Ordering};
 use std::thread::JoinHandle;
 
@@ -498,7 +496,9 @@ impl JavaThread {
 
 	#[cfg(feature = "libffi")]
 	fn invoke_native(&'static self, method: &'static Method) {
-		use ::jni::sys::{jboolean, jbyte, jchar, jdouble, jfloat, jint, jlong, jobject, jshort};
+		use ::jni::sys::{
+			jboolean, jbyte, jchar, jdouble, jfloat, jint, jlong, jobject, jshort, jvalue,
+		};
 		use libffi::low::CodePtr;
 		use libffi::middle::Arg;
 
@@ -514,87 +514,94 @@ impl JavaThread {
 
 		self.stash_and_reset_pc();
 
-		// TODO: remove LocalStack entirely
-		// + 1 for receiver
-		let parameter_count =
-			method.parameter_count() as usize + if method.is_static() { 0 } else { 1 };
-
-		let params = self.stack().popn(parameter_count);
-		let locals = unsafe { LocalStack::new_with_args(params, method.parameter_stack_size()) };
-
 		// See comments on `NativeFrame`
 		self.frame_stack
 			.push(StackFrame::Native(NativeFrame { method }));
 
-		let env = self.env().raw();
-		let target_class = self.jni_refs().allocate(method.class());
+		let cif = method.prepare_cif();
 
-		let jni_locals = locals.into_jni(self);
-		let mut locals = jni_locals.iter();
+		// + JniEnv + JObject/JClass
+		let total_args = method.parameter_count() as usize + 2;
 
-		// To keep the receiver live
-		let mut this = MaybeUninit::uninit();
+		// `Arg::new()` takes a reference to each argument, so we need to allocate two buffers: one
+		// to hold the actual `jvalue`s, and another to hold the `Arg`s referencing them
+		let mut args = Vec::with_capacity(total_args);
 
-		let receiver;
-		if method.is_static() {
-			receiver = Arg::new(&target_class);
+		// JniEnv
+		args.push(jvalue {
+			l: self.env().raw() as jobject,
+		});
+
+		let mut stack = self.stack();
+		let new_sp = stack.len() - method.parameter_stack_size();
+
+		let mut stack_args = stack
+			.slice(new_sp..)
+			.iter()
+			// Drop empty slots for category 2 types
+			.filter(|op| **op != Operand::Empty);
+
+		// JClass/JObject
+		let receiver = if method.is_static() {
+			self.jni_refs().allocate(method.class())
 		} else {
-			let this_ref = locals
+			let this_ref = stack_args
 				.next()
 				.expect("should have a receiver")
 				.expect_reference();
-			this.write(this_ref);
-			receiver = Arg::new(&this);
+			self.jni_refs().allocate(this_ref)
+		};
+		args.push(jvalue { l: receiver });
+
+		for (ty, arg) in method.descriptor.parameters.iter().zip(stack_args) {
+			let val = match (ty, arg) {
+				(FieldType::Byte, Operand::Int(val)) => jvalue { b: *val as jbyte },
+				(FieldType::Boolean, Operand::Int(val)) => jvalue { z: *val != 0 },
+				(FieldType::Short, Operand::Int(val)) => jvalue { s: *val as jshort },
+				(FieldType::Character, Operand::Int(val)) => jvalue { c: *val as jchar },
+				(FieldType::Integer, Operand::Int(val)) => jvalue { i: *val },
+				(FieldType::Float, Operand::Float(val)) => jvalue { f: *val },
+				(FieldType::Double, Operand::Double(val)) => jvalue { d: *val },
+				(FieldType::Long, Operand::Long(val)) => jvalue { j: *val },
+				(FieldType::Object(_) | FieldType::Array(_), Operand::Reference(r)) => jvalue {
+					l: self.jni_refs().allocate(*r),
+				},
+				_ => unreachable!("mismatched operand {arg:?} for parameter type {ty:?}"),
+			};
+			args.push(val);
 		}
 
-		let cfi = method.prepare_cfi(&env, receiver, &mut locals);
+		// Now we can pop the parameters...
+		stack.set_stack_pointer(new_sp);
+
+		let ffi_args: Vec<Arg<'_>> = args.iter().map(Arg::new).collect();
+		let code_ptr = CodePtr::from_ptr(fn_ptr.into());
 		let ret = unsafe {
 			match method.descriptor.return_type {
-				FieldType::Byte => Some(Operand::Int(
-					cfi.cfi
-						.call::<jbyte>(CodePtr::from_ptr(fn_ptr.into()), &cfi.args)
-						.into(),
-				)),
-				FieldType::Character => Some(Operand::Int(
-					cfi.cfi
-						.call::<jchar>(CodePtr::from_ptr(fn_ptr.into()), &cfi.args)
-						.into(),
-				)),
-				FieldType::Double => Some(Operand::Double(
-					cfi.cfi
-						.call::<jdouble>(CodePtr::from_ptr(fn_ptr.into()), &cfi.args),
-				)),
-				FieldType::Float => Some(Operand::Float(
-					cfi.cfi
-						.call::<jfloat>(CodePtr::from_ptr(fn_ptr.into()), &cfi.args),
-				)),
-				FieldType::Integer => Some(Operand::Int(
-					cfi.cfi
-						.call::<jint>(CodePtr::from_ptr(fn_ptr.into()), &cfi.args),
-				)),
-				FieldType::Long => Some(Operand::Long(
-					cfi.cfi
-						.call::<jlong>(CodePtr::from_ptr(fn_ptr.into()), &cfi.args),
-				)),
-				FieldType::Short => Some(Operand::Int(
-					cfi.cfi
-						.call::<jshort>(CodePtr::from_ptr(fn_ptr.into()), &cfi.args)
-						.into(),
-				)),
+				FieldType::Byte => {
+					Some(Operand::Int(cif.call::<jbyte>(code_ptr, &ffi_args).into()))
+				},
+				FieldType::Character => {
+					Some(Operand::Int(cif.call::<jchar>(code_ptr, &ffi_args).into()))
+				},
+				FieldType::Double => {
+					Some(Operand::Double(cif.call::<jdouble>(code_ptr, &ffi_args)))
+				},
+				FieldType::Float => Some(Operand::Float(cif.call::<jfloat>(code_ptr, &ffi_args))),
+				FieldType::Integer => Some(Operand::Int(cif.call::<jint>(code_ptr, &ffi_args))),
+				FieldType::Long => Some(Operand::Long(cif.call::<jlong>(code_ptr, &ffi_args))),
+				FieldType::Short => {
+					Some(Operand::Int(cif.call::<jshort>(code_ptr, &ffi_args).into()))
+				},
 				FieldType::Boolean => Some(Operand::Int(
-					cfi.cfi
-						.call::<jboolean>(CodePtr::from_ptr(fn_ptr.into()), &cfi.args)
-						.into(),
+					cif.call::<jboolean>(code_ptr, &ffi_args).into(),
 				)),
 				FieldType::Void => {
-					cfi.cfi
-						.call::<()>(CodePtr::from_ptr(fn_ptr.into()), &cfi.args);
+					cif.call::<()>(code_ptr, &ffi_args);
 					None
 				},
 				FieldType::Object(_) | FieldType::Array(_) => {
-					let jobject = cfi
-						.cfi
-						.call::<jobject>(CodePtr::from_ptr(fn_ptr.into()), &cfi.args);
+					let jobject = cif.call::<jobject>(code_ptr, &ffi_args);
 					let obj_ref = jobject.to_reference_maybe_null();
 					Some(Operand::Reference(obj_ref))
 				},

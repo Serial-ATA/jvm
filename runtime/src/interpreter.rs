@@ -12,7 +12,6 @@ use crate::objects::instance::class::{ClassInstance, ClassInstanceRef};
 use crate::objects::instance::object::Object;
 use crate::objects::method::{Method, MethodEntryPoint};
 use crate::objects::reference::Reference;
-use crate::stack::local_stack::LocalStack;
 use crate::symbols::{Symbol, sym};
 use crate::thread::exceptions::{
 	Exception, ExceptionKind, Throws, handle_exception, throw, throw_with_ret,

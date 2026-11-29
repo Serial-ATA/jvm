@@ -2,8 +2,6 @@ use std::sync::OnceLock;
 
 use common::size::Unit;
 
-pub mod local_stack;
-
 /// The Java thread stack size
 ///
 /// Controlled with `-Xss`

@@ -21,7 +21,6 @@ use std::cell::SyncUnsafeCell;
 use std::ffi::VaList;
 use std::fmt::{Debug, Formatter};
 
-use ::jni::objects::JObject;
 use ::jni::sys::{jdouble, jint, jlong, jobject, jvalue};
 use classfile::accessflags::MethodAccessFlags;
 use classfile::attribute::resolved::ResolvedAnnotation;
@@ -103,6 +102,9 @@ pub struct Method {
 	entry_point: SyncUnsafeCell<Option<MethodEntryPoint>>,
 
 	pub code: Code,
+
+	#[cfg(feature = "libffi")]
+	cif: std::sync::OnceLock<libffi::middle::Cif>,
 }
 
 impl PartialEq for Method {
@@ -190,6 +192,9 @@ impl Method {
 			descriptor,
 			code,
 			entry_point: SyncUnsafeCell::new(None), // Initialized later (if necessary)
+
+			#[cfg(feature = "libffi")]
+			cif: std::sync::OnceLock::new(),
 		};
 
 		Throws::Ok(Box::leak(Box::new(method)))
@@ -679,28 +684,19 @@ impl Method {
 	}
 }
 
-#[cfg(feature = "libffi")]
-pub struct PreparedCfi<'a> {
-	pub cfi: libffi::middle::Cif,
-	pub args: Vec<libffi::middle::Arg<'a>>,
-}
-
 impl Method {
 	#[cfg(feature = "libffi")]
-	pub fn prepare_cfi<'a>(
-		&'static self,
-		env: &'a *mut jni::sys::JNIEnv,
-		receiver: libffi::middle::Arg<'a>,
-		locals: &mut crate::stack::local_stack::LocalStackIter<'a, JObject>,
-	) -> PreparedCfi<'a> {
-		trait IntoFfiType {
-			fn into_ffi_type(&self) -> Type;
+	pub fn prepare_cif(&'static self) -> &'static libffi::middle::Cif {
+		use libffi::middle::Type;
+
+		trait AsFfiType {
+			fn as_ffi_type(&self) -> Type;
 		}
 
-		impl IntoFfiType for FieldType {
-			fn into_ffi_type(&self) -> Type {
+		impl AsFfiType for FieldType {
+			fn as_ffi_type(&self) -> Type {
 				match self {
-					FieldType::Byte => Type::c_schar(),
+					FieldType::Byte => Type::i8(),
 					FieldType::Character => Type::u16(),
 					FieldType::Double => Type::f64(),
 					FieldType::Float => Type::f32(),
@@ -714,82 +710,25 @@ impl Method {
 			}
 		}
 
-		trait OperandArgExt {
-			fn as_arg(&self) -> Arg<'_>;
-		}
+		self.cif.get_or_init(|| {
+			// + JniEnv + JObject/JClass
+			let total_args = self.parameter_count() as usize + 2;
 
-		impl OperandArgExt for Operand<JObject> {
-			fn as_arg(&self) -> Arg<'_> {
-				match self {
-					Operand::Int(val) => Arg::new(val),
-					Operand::Float(val) => Arg::new(val),
-					Operand::Double(val) => Arg::new(val),
-					Operand::Long(val) => Arg::new(val),
-					Operand::Reference(val) => Arg::new(val),
-					Operand::Empty => unreachable!(),
-				}
-			}
-		}
+			let mut args_types = Vec::with_capacity(total_args);
 
-		use libffi::middle::{Arg, Type};
+			// JniEnv
+			args_types.push(Type::pointer());
 
-		let num_args = self.descriptor.parameters.len() + if self.is_static() { 2 } else { 1 };
+			// JObject/JClass
+			args_types.push(Type::pointer());
 
-		let mut args_types = Vec::with_capacity(num_args);
-		let mut args = Vec::with_capacity(num_args);
-
-		// env
-		args.push(Arg::new(env));
-		args_types.push(Type::pointer());
-
-		// jclass or jobject
-		args.push(receiver);
-		args_types.push(Type::pointer());
-
-		for (arg_ty, operand) in self.descriptor.parameters.iter().zip(locals) {
-			match arg_ty {
-				FieldType::Void => {
-					args_types.push(Type::void());
-					continue;
-				},
-
-				FieldType::Byte => {
-					args_types.push(Type::i8());
-				},
-				FieldType::Character => {
-					args_types.push(Type::u16());
-				},
-				FieldType::Double => {
-					args_types.push(Type::f64());
-				},
-				FieldType::Float => {
-					args_types.push(Type::f32());
-				},
-				FieldType::Integer => {
-					args_types.push(Type::i32());
-				},
-				FieldType::Long => {
-					args_types.push(Type::i64());
-				},
-				FieldType::Short => {
-					args_types.push(Type::i16());
-				},
-				FieldType::Boolean => {
-					args_types.push(Type::u8());
-				},
-				FieldType::Object(_) | FieldType::Array(_) => {
-					args_types.push(Type::pointer());
-				},
+			for arg_ty in &self.descriptor.parameters {
+				args_types.push(arg_ty.as_ffi_type());
 			}
 
-			args.push(operand.as_arg());
-		}
+			let ret_ty = self.descriptor.return_type.as_ffi_type();
 
-		let ret_ty = self.descriptor.return_type.into_ffi_type();
-
-		PreparedCfi {
-			cfi: libffi::middle::Cif::new(args_types, ret_ty),
-			args,
-		}
+			libffi::middle::Cif::new(args_types, ret_ty)
+		})
 	}
 }
