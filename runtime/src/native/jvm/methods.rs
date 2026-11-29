@@ -2,7 +2,7 @@ use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::native::jvm::reflection::ensure_class_mirror;
 use crate::native::jvm::strings::StringInterner;
-use crate::objects::boxing::Boxable;
+use crate::objects::boxing::OperandBoxExt;
 use crate::objects::class::ClassPtr;
 use crate::objects::instance::array::{Array, ObjectArrayInstance, ObjectArrayInstanceRef};
 use crate::objects::instance::class::ClassInstance;
@@ -112,7 +112,7 @@ fn do_invoke(
 	}
 
 	match ret {
-		Some(r) => match r.into_box(thread) {
+		Some(r) => match r.into_box(&target_method.descriptor.return_type, thread) {
 			Throws::Ok(ret) => thread.jni_refs().allocate_wrapped(ret),
 			Throws::Exception(e) => {
 				e.throw(thread);

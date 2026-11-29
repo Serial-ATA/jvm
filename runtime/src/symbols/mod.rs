@@ -310,10 +310,13 @@ vm_symbols::define_symbols! {
 	linkMethodSignature: "(Ljava/lang/Class;ILjava/lang/Class;Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/invoke/MemberName;",
 
 	Boolean_valueOf_signature: "(Z)Ljava/lang/Boolean;",
+	Byte_valueOf_signature: "(B)Ljava/lang/Byte;",
+	Short_valueOf_signature: "(S)Ljava/lang/Short;",
+	Character_valueOf_signature: "(C)Ljava/lang/Character;",
 	Integer_valueOf_signature: "(I)Ljava/lang/Integer;",
 	Long_valueOf_signature: "(J)Ljava/lang/Long;",
-	Double_valueOf_signature: "(Z)Ljava/lang/Double;",
-	Float_valueOf_signature: "(Z)Ljava/lang/Float;",
+	Double_valueOf_signature: "(D)Ljava/lang/Double;",
+	Float_valueOf_signature: "(F)Ljava/lang/Float;",
 	// -- GENERATED METHOD SIGNATURE MARKER, DO NOT DELETE --
 
 	// Types
