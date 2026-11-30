@@ -226,34 +226,36 @@ impl Method {
 
 	// https://docs.oracle.com/javase/specs/jvms/se20/html/jvms-2.html#jvms-2.10
 	/// Find the exception handler for the given class and pc
-	pub fn find_exception_handler(&self, class: ClassPtr, pc: isize) -> Option<isize> {
+	///
+	/// # Exceptions
+	///
+	/// Note that the process of finding an exception handler can throw an exception itself.
+	/// In that case, the new exception takes precedence.
+	pub fn find_exception_handler(&self, class: ClassPtr, pc: isize) -> Throws<Option<isize>> {
 		for exception_handler in &self.code.exception_table {
 			let active_range =
-				(exception_handler.start_pc as isize)..=(exception_handler.end_pc as isize);
+				(exception_handler.start_pc as isize)..(exception_handler.end_pc as isize);
 			if !active_range.contains(&pc) {
 				continue;
 			}
 
 			// catch_type of 0 means this handles all exceptions
 			if exception_handler.catch_type == 0 {
-				return Some(exception_handler.handler_pc as isize);
+				return Throws::Ok(Some(exception_handler.handler_pc as isize));
 			}
 
-			let Throws::Ok(catch_type_class) =
-				self.class
-					.unwrap_class_instance()
-					.constant_pool
-					.get::<cp_types::Class>(exception_handler.catch_type)
-			else {
-				return None; // New exception to bubble up instead...
-			};
+			let catch_type_class = self
+				.class
+				.unwrap_class_instance()
+				.constant_pool
+				.get::<cp_types::Class>(exception_handler.catch_type)?;
 
 			if class.is_subclass_of(catch_type_class) {
-				return Some(exception_handler.handler_pc as isize);
+				return Throws::Ok(Some(exception_handler.handler_pc as isize));
 			}
 		}
 
-		None
+		Throws::Ok(None)
 	}
 
 	/// Get the method descriptor as a `Symbol`

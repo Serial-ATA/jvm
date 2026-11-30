@@ -714,7 +714,6 @@ impl Interpreter {
                         thread.set_pending_exception(object_ref);
                     }
 
-                    thread.handle_pending_exception();
                     return;
                 },
                 OpCode::instanceof => { Self::instanceof_checkcast(frame, opcode) },

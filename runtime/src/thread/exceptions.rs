@@ -266,6 +266,7 @@ impl<T> Residual<T> for Exception {
 }
 
 impl Exception {
+    /// Create a new `Exception` with the given `kind`
 	pub fn new(kind: ExceptionKind) -> Self {
 		Exception {
 			kind,
@@ -273,6 +274,7 @@ impl Exception {
 		}
 	}
 
+    /// Create a new `Exception` with the given `kind` and `message`
 	pub fn with_message<T>(kind: ExceptionKind, message: T) -> Self
 	where
 		T: Into<String>,
@@ -287,13 +289,12 @@ impl Exception {
 		self.kind
 	}
 
-	pub fn throw(self, thread: &'static JavaThread) {
-		if self.kind == ExceptionKind::PendingException {
-			// The exception is already constructed and pending, will be handled eventually.
-			assert!(thread.has_pending_exception());
-			return;
-		}
-
+	/// Convert this `Exception` into a `java.lang.Throwable` instance
+    ///
+    /// # Panics
+    ///
+    /// This will panic if used on a [`ExceptionKind::PendingException`]
+	pub fn into_obj(self, thread: &'static JavaThread) -> Reference {
 		let this = Reference::class(ClassInstance::new(
 			self.kind.class().expect("class should be loaded"),
 		));
@@ -331,6 +332,17 @@ impl Exception {
 			},
 		}
 
+		this
+	}
+
+	pub fn throw(self, thread: &'static JavaThread) {
+		if self.kind == ExceptionKind::PendingException {
+			// The exception is already constructed and pending, will be handled eventually.
+			assert!(thread.has_pending_exception());
+			return;
+		}
+
+		let this = self.into_obj(thread);
 		thread.set_pending_exception(this);
 	}
 }

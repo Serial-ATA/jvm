@@ -451,7 +451,12 @@ impl JavaThread {
 
 		let ret = self.take_remaining_operand();
 		// Will pop the dummy frame for us
-		self.drop_to_previous_frame(None, true);
+		if self.has_pending_exception() {
+			self.frame_stack.pop_dummy();
+			self.restore_pc();
+		} else {
+			self.drop_to_previous_frame(None, true);
+		}
 
 		if self.frame_stack.current().is_none() {
 			// End of invocation
@@ -484,6 +489,7 @@ impl JavaThread {
 				self.frame_stack.push(StackFrame::Real(frame));
 			},
 			Throws::Exception(exception) => {
+				self.restore_pc();
 				exception.throw(self);
 			},
 		}
@@ -614,6 +620,7 @@ impl JavaThread {
 
 		// Exception from native code, nothing left to do
 		if self.has_pending_exception() {
+			self.restore_pc();
 			return;
 		}
 
@@ -628,6 +635,12 @@ impl JavaThread {
 		}
 
 		self.pc.store(0, Ordering::Relaxed);
+	}
+
+	fn restore_pc(&self) {
+		if let Some(current_frame) = self.frame_stack.current() {
+			self.pc.store(current_frame.stashed_pc(), Ordering::Relaxed);
+		}
 	}
 
 	/// Return from the current frame and drop to the previous one
@@ -782,7 +795,7 @@ impl JavaThread {
 		let _ = self.take_pending_exception();
 	}
 
-	fn on_exception(&self) {
+	fn on_exception(&'static self) {
 		self.handle_pending_exception();
 		if self.has_pending_exception() {
 			// Uncaught, leave it pending to throw back up to the outer scope
@@ -795,43 +808,58 @@ impl JavaThread {
 	}
 
 	/// Handle the pending exception on this thread
-	pub fn handle_pending_exception(&self) {
-		let Some(exception) = self.pending_exception() else {
+	pub fn handle_pending_exception(&'static self) {
+		let Some(mut exception) = self.take_pending_exception() else {
 			return;
 		};
 
-		self.set_state(JavaThreadState::Unwinding);
-
-		let class_instance = unwrap_exception(exception);
+		let mut class_instance = unwrap_exception(exception);
 
 		// Search each frame for an exception handler
 		self.stash_and_reset_pc();
-		while let Some(current_frame) = self.frame_stack.current() {
-			let current_frame_pc = current_frame.stashed_pc();
-
+		while let Some((method, current_frame_pc)) = self
+			.frame_stack
+			.current()
+			.map(|frame| (frame.method(), frame.stashed_pc()))
+		{
 			// If an exception handler that matches objectref is found, it contains the location of the code intended to handle this exception.
-			if let Some(handler_pc) = current_frame
-				.method()
-				.find_exception_handler(class_instance.class(), current_frame_pc)
-			{
-				// The pc register is reset to that location, the operand stack of the current frame is cleared, objectref
-				// is pushed back onto the operand stack, and execution continues.
-				self.pc.store(handler_pc, Ordering::Relaxed);
-				let _ = current_frame.take_cached_depth();
+			match method.find_exception_handler(class_instance.class(), current_frame_pc) {
+				Throws::Ok(Some(handler_pc)) => {
+					let current_frame = self
+						.frame_stack
+						.current()
+						.expect("frame should still be on stack");
+					// The pc register is reset to that location, the operand stack of the current frame is cleared, objectref
+					// is pushed back onto the operand stack, and execution continues.
+					self.pc.store(handler_pc, Ordering::Relaxed);
+					let _ = current_frame.take_cached_depth();
 
-				current_frame.clear();
-				current_frame
-					.push_reference(self.take_pending_exception().expect("verified above"));
+					current_frame.clear();
+					current_frame.push_reference(exception);
 
-				self.set_state(JavaThreadState::Running);
+					self.set_state(JavaThreadState::Running);
 
-				// The exception was caught
-				return;
+					// The exception was caught
+					return;
+				},
+				Throws::Ok(None) => {},
+				Throws::Exception(e) => {
+					// Resolution threw an exception, so it'll take precedence. unwind out of this frame...
+					e.throw(self);
+					exception = self
+						.take_pending_exception()
+						.expect("exception was just thrown");
+					class_instance = unwrap_exception(exception);
+				},
 			}
 
+			self.set_state(JavaThreadState::Unwinding);
 			let _ = self.frame_stack.pop();
+			self.set_state(JavaThreadState::Running);
 		}
 
-		// Wasn't caught...
+		// Wasn't caught, restore it as the pending exception to bubble up to the caller
+		self.set_control_flow(ControlFlow::ExceptionThrown);
+		unsafe { *self.pending_exception.get() = Some(exception) }
 	}
 }
