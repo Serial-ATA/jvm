@@ -1,3 +1,7 @@
+use crate::classes::java::lang::invoke::MethodHandleNatives::{
+	LM_TRUSTED, MN_CALLER_SENSITIVE, MN_IS_CONSTRUCTOR, MN_IS_FIELD, MN_IS_METHOD,
+	MN_REFERENCE_KIND_SHIFT, MN_TRUSTED_FINAL,
+};
 use crate::native::java::lang::invoke::MethodHandleNatives;
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
@@ -21,15 +25,6 @@ use ::jni::sys::{jboolean, jint, jlong};
 use classfile::accessflags::FieldAccessFlags;
 use classfile::constant_pool::types::ReferenceKind;
 use native_macros::jni_call;
-
-// From java/lang/invoke/MethodHandleNatives.java
-const MN_IS_METHOD: jint = 0x0001_0000; // method (not object constructor)
-const MN_IS_CONSTRUCTOR: jint = 0x0002_0000; // object constructor
-const MN_IS_FIELD: jint = 0x0004_0000; // field
-const MN_CALLER_SENSITIVE: jint = 0x0010_0000; // @CallerSensitive annotation detected
-const MN_TRUSTED_FINAL: jint = 0x0020_0000; // trusted final field
-const MN_REFERENCE_KIND_SHIFT: jint = 24; // refKind
-const LM_TRUSTED: jint = -1;
 
 pub fn new_member_name(
 	name: Symbol,
@@ -331,7 +326,7 @@ fn init_member_name(member_name: ClassInstanceRef, member: FieldOrMethod) {
 			}
 
 			if method.is_caller_sensitive() {
-				flags |= MethodHandleNatives::MN_CALLER_SENSITIVE;
+				flags |= MN_CALLER_SENSITIVE;
 			}
 
 			resolved_method = classes::java::lang::invoke::ResolvedMethodName::new(method);

@@ -12,7 +12,7 @@ use common::atomic::{Atomic, AtomicCounterpart};
 use jni::sys::jint;
 
 /// A heap allocated object instance
-pub trait Object: Sized {
+pub trait Object: Copy + Sized {
 	type Descriptor: Sized;
 
 	unsafe fn allocate(descriptor: Self::Descriptor, fields_size: usize) -> *mut Self::Descriptor {

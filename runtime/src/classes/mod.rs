@@ -8,7 +8,7 @@ pub mod jdk;
 #[allow(dead_code)] // This is used in the `crate::classes::field_constructor!` macro
 const MAX_FIELD_COUNT: usize = 11;
 
-pub trait AsClassInstanceRef {
+pub trait AsClassInstanceRef: Copy {
 	fn as_class_instance_ref(&self) -> ClassInstanceRef;
 }
 
@@ -26,7 +26,7 @@ impl AsClassInstanceRef for Reference {
 	}
 }
 
-pub trait AsMirrorInstanceRef {
+pub trait AsMirrorInstanceRef: Copy {
 	fn as_mirror_instance_ref(&self) -> MirrorInstanceRef;
 }
 

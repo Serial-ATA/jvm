@@ -80,6 +80,10 @@ define_classes!(
 	jdk_internal_loader_NativeLibraries,
 	jdk_internal_loader_NativeLibraries_NativeLibraryImpl,
 	sun_nio_ch_DirectBuffer,
+	java_lang_StackStreamFactory_AbstractStackWalker,
+	java_lang_StackWalker,
+	java_lang_ClassFrameInfo,
+	java_lang_StackFrameInfo,
 	// Primitive types
 	java_lang_Boolean,
 	java_lang_Byte,

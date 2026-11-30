@@ -97,8 +97,20 @@ impl Symbol {
 	pub const PRE_INTERNED_LIMIT_LOG2: u8 = (Self::PRE_INTERNED_LIMIT.ilog2()) as u8;
 
 	/// Create a new symbol with the specified index
-	pub const fn new(index: u32) -> Self {
+	const fn new(index: u32) -> Self {
 		Self(index)
+	}
+
+	/// Attempt to find an existing symbol from the given `string`
+	///
+	/// NOTE: This will not create a new [`Symbol`] if one isn't found. Use [`Symbol::intern()`]
+	///       instead.
+	pub fn find<T: Internable>(string: T) -> Option<Self> {
+		let guard = INTERNER.lock().unwrap();
+		guard
+			.set
+			.get_index_of(string.as_bytes())
+			.map(|index| Self::new(index as u32))
 	}
 
 	/// Maps a string to its interned representation
@@ -244,6 +256,10 @@ vm_symbols::define_symbols! {
 	jdk_internal_reflect_Reflection: "jdk/internal/reflect/Reflection",
 	java_nio_Buffer: "java/nio/Buffer",
 	sun_nio_ch_DirectBuffer: "sun/nio/ch/DirectBuffer",
+	java_lang_StackStreamFactory_AbstractStackWalker: "java/lang/StackStreamFactory$AbstractStackWalker",
+	java_lang_StackWalker: "java/lang/StackWalker",
+	java_lang_ClassFrameInfo: "java/lang/ClassFrameInfo",
+	java_lang_StackFrameInfo: "java/lang/StackFrameInfo",
 
 	// Throwables
 	java_lang_Throwable: "java/lang/Throwable",
@@ -286,6 +302,7 @@ vm_symbols::define_symbols! {
 
 	java_io_IOException: "java/io/IOException",
 
+	java_lang_UnsupportedOperationException: "java/lang/UnsupportedOperationException",
 	java_lang_InternalError: "java/lang/InternalError",
 	// -- GENERATED CLASS NAME MARKER, DO NOT DELETE --
 
@@ -308,6 +325,8 @@ vm_symbols::define_symbols! {
 	Throwable_void_signature: "(Ljava/lang/Throwable;)V",
 	// java.lang.invoke.MethodHandleNatives#linkMethod
 	linkMethodSignature: "(Ljava/lang/Class;ILjava/lang/Class;Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/invoke/MemberName;",
+	// java.lang.StackStreamFactory$AbstractStackWalker#doStackWalk
+	doStackWalkSignature: "(JIIII)Ljava/lang/Object;",
 
 	Boolean_valueOf_signature: "(Z)Ljava/lang/Boolean;",
 	Byte_valueOf_signature: "(B)Ljava/lang/Byte;",
@@ -317,6 +336,12 @@ vm_symbols::define_symbols! {
 	Long_valueOf_signature: "(J)Ljava/lang/Long;",
 	Double_valueOf_signature: "(D)Ljava/lang/Double;",
 	Float_valueOf_signature: "(F)Ljava/lang/Float;",
+
+	// Annotations
+	jdk_internal_vm_annotation_Hidden_signature: "Ljdk/internal/vm/annotation/Hidden;",
+	jdk_internal_vm_annotation_IntrinsicCandidate_signature: "Ljdk/internal/vm/annotation/IntrinsicCandidate;",
+	jdk_internal_reflect_CallerSensitive_signature: "Ljdk/internal/reflect/CallerSensitive;",
+
 	// -- GENERATED METHOD SIGNATURE MARKER, DO NOT DELETE --
 
 	// Types
@@ -384,6 +409,8 @@ vm_symbols::define_symbols! {
 
 	getCallerClass,
 	fillInStackTrace,
+
+	doStackWalk,
 
 	valueOf_name: "valueOf",
 	// -- GENERATED METHOD NAME MARKER, DO NOT DELETE --
@@ -463,6 +490,9 @@ vm_symbols::define_symbols! {
 	capacity,
 	address,
 	protectionDomain,
+	bci,
+	contScope,
+	classOrMemberName,
 
 	// Injected fields
 	loader_ptr,

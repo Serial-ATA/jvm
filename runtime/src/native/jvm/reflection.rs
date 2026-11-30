@@ -317,9 +317,9 @@ pub extern "C" fn JVM_DefineClassWithSource(
 ) -> JClass {
 	let thread = unsafe { env.thread() };
 
-    let Some(pd) = (unsafe { protection_domain.to_reference() }) else {
-        throw_with_ret!(JClass::null(), thread, NullPointerException);
-    };
+	let Some(pd) = (unsafe { protection_domain.to_reference() }) else {
+		throw_with_ret!(JClass::null(), thread, NullPointerException);
+	};
 
 	let buf = unsafe {
 		// SAFETY: `i8` and `u8` have the same size and alignment
@@ -361,7 +361,7 @@ pub extern "C" fn JVM_DefineClassWithSource(
 		},
 	};
 
-    classes::java::lang::Class::set_protectionDomain(class.mirror(), pd);
+	classes::java::lang::Class::set_protectionDomain(class.mirror(), pd);
 
 	thread.jni_refs().allocate_wrapped(class)
 }

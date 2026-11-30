@@ -33,8 +33,12 @@ use instructions::Operand;
 
 #[derive(Default, PartialEq, Eq, Debug)]
 struct ExtraFlags {
-	caller_sensitive: bool,
+	/// Annotated with `jdk.internal.vm.annotation.Hidden`
+	hidden: bool,
+	/// Annotated with `jdk.internal.vm.annotation.IntrinsicCandidate`
 	intrinsic: bool,
+	/// Annotated with `jdk.internal.reflect.CallerSensitive`
+	caller_sensitive: bool,
 }
 
 impl ExtraFlags {
@@ -42,9 +46,6 @@ impl ExtraFlags {
 		class: ClassPtr,
 		annotations: impl Iterator<Item = Result<ResolvedAnnotation, ConstantPoolEntryError>>,
 	) -> Throws<Self> {
-		const CALLER_SENSITIVE_TYPE: &str = "Ljdk/internal/reflect/CallerSensitive;";
-		const INTRINSIC_CANDIDATE_TYPE: &str = "Ljdk/internal/vm/annotation/IntrinsicCandidate;";
-
 		let mut ret = Self::default();
 
 		for annotation in annotations {
@@ -52,9 +53,14 @@ impl ExtraFlags {
 				throw!(@DEFER ClassFormatError, "Invalid field attribute in class file {}", class.name())
 			};
 
-			match &*annotation.name {
-				CALLER_SENSITIVE_TYPE => ret.caller_sensitive = true,
-				INTRINSIC_CANDIDATE_TYPE => ret.intrinsic = true,
+			match Symbol::find(annotation.name) {
+				Some(sym!(jdk_internal_vm_annotation_Hidden_signature)) => ret.hidden = true,
+				Some(sym!(jdk_internal_vm_annotation_IntrinsicCandidate_signature)) => {
+					ret.intrinsic = true
+				},
+				Some(sym!(jdk_internal_reflect_CallerSensitive_signature)) => {
+					ret.caller_sensitive = true
+				},
 				_ => {},
 			}
 		}
@@ -439,6 +445,11 @@ impl Method {
 	/// Whether the method has the @CallerSensitive annotation
 	pub fn is_caller_sensitive(&self) -> bool {
 		self.extra_flags.caller_sensitive
+	}
+
+	/// Whether the method has the @Hidden annotation
+	pub fn is_hidden(&self) -> bool {
+		self.extra_flags.hidden
 	}
 
 	pub fn is_stack_walk_ignored(&self) -> bool {

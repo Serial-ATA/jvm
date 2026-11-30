@@ -169,6 +169,8 @@ pub enum ExceptionKind {
 	/// java.io.IOException
 	IOException,
 
+	/// java.lang.UnsupportedOperationException
+	UnsupportedOperationException,
 	/// java.lang.InternalError
 	InternalError,
 	/// java.lang.VirtualMachineError
@@ -229,6 +231,9 @@ impl ExceptionKind {
 
 			ExceptionKind::IOException => sym!(java_io_IOException),
 
+			ExceptionKind::UnsupportedOperationException => {
+				sym!(java_lang_UnsupportedOperationException)
+			},
 			ExceptionKind::InternalError => sym!(java_lang_InternalError),
 			ExceptionKind::VirtualMachineError => sym!(java_lang_VirtualMachineError),
 

@@ -40,6 +40,13 @@ impl VisibleStackFrame<'_> {
 			VisibleStackFrame::Native(frame) => frame.method(),
 		}
 	}
+
+	pub fn bci(&self) -> Option<isize> {
+		match self {
+			VisibleStackFrame::Regular(frame) => Some(frame.stashed_pc()),
+			VisibleStackFrame::Native(frame) => None,
+		}
+	}
 }
 
 impl<'a> From<&'a Frame> for VisibleStackFrame<'a> {

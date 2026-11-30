@@ -346,15 +346,35 @@ pub extern "C" fn JVM_InitStackTraceElementArray(
 
 #[jni_call]
 pub extern "C" fn JVM_InitStackTraceElement(
-	_env: JniEnv,
-	_element: JObject,
-	_stack_frame_info: JObject,
+	env: JniEnv,
+	element: JObject,
+	stack_frame_info: JObject,
 ) {
+	let thread = unsafe { env.thread() };
+
 	unsafe {
 		initialize_stack_trace_element();
 	}
 
-	unimplemented!("java.lang.StackTraceElement#initStackTraceElement");
+	let Some(element) = (unsafe { element.to_reference() }) else {
+		throw!(thread, NullPointerException);
+	};
+
+	let Some(stack_frame_info) = (unsafe { stack_frame_info.to_reference() }) else {
+		throw!(thread, NullPointerException);
+	};
+	let stack_frame_info = stack_frame_info.extract_class();
+
+	let method_name = classes::java::lang::ClassFrameInfo::classOrMemberName(stack_frame_info);
+	let Some(method) =
+		classes::java::lang::invoke::ResolvedMethodName::vmtarget(method_name.extract_class())
+	else {
+		throw!(thread, InternalError, "invalid method name");
+	};
+
+	let bci = classes::java::lang::StackFrameInfo::bci(stack_frame_info);
+
+	fill_in_stack_trace(element.extract_class(), method, s8::from(bci));
 }
 
 unsafe fn initialize_stack_trace_element() {

@@ -1,3 +1,3 @@
 pub fn resolution() -> u64 {
-	1000000000 // nanosecond resolution
+	1_000_000_000 // nanosecond resolution
 }

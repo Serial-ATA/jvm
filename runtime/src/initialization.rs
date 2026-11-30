@@ -178,6 +178,11 @@ fn load_global_classes() -> Throws<()> {
 		java_lang_ref_Reference,
 		java_lang_ref_Finalizer,
 		java_lang_VirtualMachineError,
+		// StackWalker stuff
+		java_lang_StackStreamFactory_AbstractStackWalker,
+		java_lang_StackWalker,
+		java_lang_ClassFrameInfo,
+		java_lang_StackFrameInfo,
 	);
 
 	// MethodHandle stuff
@@ -257,6 +262,19 @@ fn init_field_offsets() {
 	// java.lang.Thread
 	unsafe {
 		classes::java::lang::Thread::init_offsets();
+	}
+
+	// StackWalker stuff
+	{
+		// java.lang.ClassFrameInfo
+		unsafe {
+			classes::java::lang::ClassFrameInfo::init_offsets();
+		}
+
+		// java.lang.StackFrameInfo
+		unsafe {
+			classes::java::lang::StackFrameInfo::init_offsets();
+		}
 	}
 
 	// MethodHandle stuff
