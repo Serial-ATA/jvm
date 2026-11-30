@@ -266,7 +266,7 @@ impl<T> Residual<T> for Exception {
 }
 
 impl Exception {
-    /// Create a new `Exception` with the given `kind`
+	/// Create a new `Exception` with the given `kind`
 	pub fn new(kind: ExceptionKind) -> Self {
 		Exception {
 			kind,
@@ -274,7 +274,7 @@ impl Exception {
 		}
 	}
 
-    /// Create a new `Exception` with the given `kind` and `message`
+	/// Create a new `Exception` with the given `kind` and `message`
 	pub fn with_message<T>(kind: ExceptionKind, message: T) -> Self
 	where
 		T: Into<String>,
@@ -290,10 +290,10 @@ impl Exception {
 	}
 
 	/// Convert this `Exception` into a `java.lang.Throwable` instance
-    ///
-    /// # Panics
-    ///
-    /// This will panic if used on a [`ExceptionKind::PendingException`]
+	///
+	/// # Panics
+	///
+	/// This will panic if used on a [`ExceptionKind::PendingException`]
 	pub fn into_obj(self, thread: &'static JavaThread) -> Reference {
 		let this = Reference::class(ClassInstance::new(
 			self.kind.class().expect("class should be loaded"),

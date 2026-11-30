@@ -14,6 +14,8 @@ members = [
     "platform",
     "jni",
     "jni/sys",
+    "jmm",
+    "jmm/sys",
     "jvmti",
     "jvmti/sys",
     # Native libraries
