@@ -27,7 +27,7 @@ pub unsafe extern "C" fn ExecuteDiagnosticCommand(_env: *mut JNIEnv, _command: j
 
 pub unsafe extern "C" fn SetDiagnosticFrameworkNotificationEnabled(
 	_env: *mut JNIEnv,
-	enabled: jboolean,
+	_enabled: jboolean,
 ) {
 	unimplemented!("jmm::SetDiagnosticFrameworkNotificationEnabled");
 }

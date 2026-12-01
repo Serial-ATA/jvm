@@ -44,7 +44,7 @@ impl VisibleStackFrame<'_> {
 	pub fn bci(&self) -> Option<isize> {
 		match self {
 			VisibleStackFrame::Regular(frame) => Some(frame.stashed_pc()),
-			VisibleStackFrame::Native(frame) => None,
+			VisibleStackFrame::Native(_) => None,
 		}
 	}
 }

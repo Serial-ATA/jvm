@@ -13,6 +13,7 @@ use crate::options::logging::{LogOptions, LogOptionsBuilder};
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::mem;
 use std::str::FromStr;
+use std::sync::OnceLock;
 
 use ::jni::java_vm::{AbortHookFn, ExitHookFn, VFPrintFHookFn};
 use ::jni::sys::JavaVMInitArgs;
@@ -87,6 +88,13 @@ const MODULE_OPTION_MAPPINGS: &[(&str, &str)] = &[
 	("--upgrade-module-path", "jdk.module.upgrade.path"),
 ];
 
+static RAW_VM_ARGS: OnceLock<Box<[String]>> = OnceLock::new();
+
+/// The raw arguments passed the VM during initialization
+pub fn raw_vm_args() -> &'static [String] {
+	&*RAW_VM_ARGS.get().expect("should be initialized")
+}
+
 impl JvmOptions {
 	/// Parse the `JvmOptions` from the user-provided [`JavaVMInitArgs`]
 	///
@@ -96,10 +104,16 @@ impl JvmOptions {
 	///
 	/// * All provided C strings are valid
 	/// * All provided function pointers are valid
+	///
+	/// # Panics
+	///
+	/// This will panic if called more than once
 	pub unsafe fn load(init: &JavaVMInitArgs) -> Result<Self, OptionsError> {
 		let mut hooks = Hooks::default();
 		let mut verbosity = None;
 		let mut logs = LogOptionsBuilder::default();
+
+		let mut raw_args = Vec::with_capacity(init.nOptions as usize);
 
 		let mut system_props_guard = SYSTEM_PROPERTIES.lock().unwrap();
 		for pos in 0..init.nOptions as usize {
@@ -115,15 +129,18 @@ impl JvmOptions {
 			match key {
 				"vfprintf" => {
 					hooks.vfprintf =
-						unsafe { mem::transmute::<*mut c_void, VFPrintFHookFn>(option.extraInfo) }
+						unsafe { mem::transmute::<*mut c_void, VFPrintFHookFn>(option.extraInfo) };
+					continue;
 				},
 				"exit" => {
 					hooks.exit =
-						unsafe { mem::transmute::<*mut c_void, ExitHookFn>(option.extraInfo) }
+						unsafe { mem::transmute::<*mut c_void, ExitHookFn>(option.extraInfo) };
+					continue;
 				},
 				"abort" => {
 					hooks.abort =
-						unsafe { mem::transmute::<*mut c_void, AbortHookFn>(option.extraInfo) }
+						unsafe { mem::transmute::<*mut c_void, AbortHookFn>(option.extraInfo) };
+					continue;
 				},
 				_ if let Some(verbosity_str) = key.strip_prefix("-verbose") => {
 					verbosity = Some(match verbosity_str.split_once(':') {
@@ -139,6 +156,8 @@ impl JvmOptions {
 				},
 				_ => {},
 			}
+
+			raw_args.push(option_string.to_string());
 
 			match key {
 				"--enable-preview" => {
@@ -218,6 +237,10 @@ impl JvmOptions {
 				},
 			}
 		}
+
+		RAW_VM_ARGS
+			.set(raw_args.into_boxed_slice())
+			.expect("should be set once");
 
 		system_props_guard.insert(String::from("java.vm.info"), vm_info_str());
 		Ok(Self {

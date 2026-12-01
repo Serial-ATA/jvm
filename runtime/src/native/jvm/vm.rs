@@ -1,3 +1,9 @@
+use crate::native::jni::JniEnvExt;
+use crate::objects::instance::array::{Array, ObjectArrayInstance};
+use crate::objects::reference::Reference;
+use crate::thread::exceptions::handle_exception;
+use crate::{classes, globals};
+
 use std::sync::OnceLock;
 
 use ::jni::env::JniEnv;
@@ -70,6 +76,25 @@ pub extern "C" fn JVM_InitAgentProperties(_env: JniEnv, _properties: JObject) ->
 }
 
 #[jni_call]
-pub extern "C" fn JVM_GetVmArguments(_env: JniEnv) -> JObjectArray {
-	todo!()
+pub extern "C" fn JVM_GetVmArguments(env: JniEnv) -> JObjectArray {
+	let thread = unsafe { env.thread() };
+
+	let args = crate::options::raw_vm_args();
+
+	let ret = handle_exception!(
+		JObjectArray::null(),
+		thread,
+		ObjectArrayInstance::new(args.len() as jint, globals::classes::java_lang_String())
+	);
+
+	for (index, arg) in args.iter().enumerate() {
+		let arg_str = classes::java::lang::String::new(&**arg);
+
+		// SAFETY: Allocated to the right size
+		unsafe {
+			ret.store_unchecked(index, Reference::class(arg_str));
+		}
+	}
+
+	thread.jni_refs().allocate_wrapped(ret)
 }
