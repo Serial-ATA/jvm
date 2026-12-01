@@ -18,6 +18,7 @@ use ::jni::sys::{
 	JNINativeInterface_, JavaVM, jint, jsize,
 };
 use ::jni::version::JniVersion;
+use common::sync::ForceSendSync;
 use common::unicode;
 
 pub mod library;
@@ -250,22 +251,18 @@ unsafe impl Send for RawJavaVm {}
 
 static RAW_JAVA_VM: RawJavaVm = RawJavaVm(&raw const RAW_INVOKE_INTERFACE.0);
 
-struct InvokeInterface(jni::sys::JNIInvokeInterface_);
+static RAW_INVOKE_INTERFACE: ForceSendSync<JNIInvokeInterface_> =
+	ForceSendSync::new(JNIInvokeInterface_ {
+		reserved0: core::ptr::null_mut(),
+		reserved1: core::ptr::null_mut(),
+		reserved2: core::ptr::null_mut(),
 
-unsafe impl Sync for InvokeInterface {}
-unsafe impl Send for InvokeInterface {}
-
-static RAW_INVOKE_INTERFACE: InvokeInterface = InvokeInterface(JNIInvokeInterface_ {
-	reserved0: core::ptr::null_mut(),
-	reserved1: core::ptr::null_mut(),
-	reserved2: core::ptr::null_mut(),
-
-	DestroyJavaVM,
-	AttachCurrentThread,
-	DetachCurrentThread,
-	GetEnv,
-	AttachCurrentThreadAsDaemon,
-});
+		DestroyJavaVM,
+		AttachCurrentThread,
+		DetachCurrentThread,
+		GetEnv,
+		AttachCurrentThreadAsDaemon,
+	});
 
 pub unsafe fn new_env() -> jni::sys::JNIEnv {
 	let native_interface = JNINativeInterface_ {

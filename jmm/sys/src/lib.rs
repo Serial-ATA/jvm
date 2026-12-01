@@ -5,6 +5,10 @@
 use core::ffi::{c_char, c_int, c_uint, c_void};
 use jni_sys::{JNIEnv, jboolean, jint, jlong, jlongArray, jobject, jobjectArray, jstring, jvalue};
 
+const _: () = {
+    assert!(size_of::<c_uint>() == size_of::<u32>());
+};
+
 // enum {
 pub const JMM_VERSION_1: c_int = 0x2001_0000;
 pub const JMM_VERSION_1_0: c_int = 0x2001_0000;
@@ -21,8 +25,6 @@ pub const JMM_VERSION: c_int = JMM_VERSION_5;
 
 #[repr(C)]
 pub struct jmmOptionalSupport {
-    // TODO: getters/setters
-
     //   unsigned int isLowMemoryDetectionSupported : 1;
     //   unsigned int isCompilationTimeMonitoringSupported : 1;
     //   unsigned int isThreadContentionMonitoringSupported : 1;
@@ -33,7 +35,7 @@ pub struct jmmOptionalSupport {
     //   unsigned int isThreadAllocatedMemorySupported : 1;
     //   unsigned int isRemoteDiagnosticCommandsSupported : 1;
     //   unsigned int : 22;
-    bits: [c_uint; 4],
+    pub bits: c_uint,
 }
 
 // typedef enum {
@@ -151,7 +153,7 @@ pub struct jmmVMGlobalFlags {
 	//     unsigned int      writeable: 1; /* dynamically writeable */
 	//     unsigned int      external: 1;  /* external supported interface */
 	//     unsigned int      reserved: 30;
-	bits: [c_uint; 4],
+	bits: c_uint,
 }
 
 #[repr(C)]
@@ -209,96 +211,96 @@ pub struct jmmInterface_1_ {
 	pub reserved1: *mut c_void,
 	pub reserved2: *mut c_void,
 
-	pub GetVersion: extern "C" fn(env: *mut JNIEnv) -> jint,
-	pub GetOptionalSupport: extern "C" fn(env: *mut JNIEnv, support_ptr: *mut jmmOptionalSupport) -> jint,
-	pub GetThreadInfo: extern "C" fn(
+	pub GetVersion: unsafe extern "C" fn(env: *mut JNIEnv) -> jint,
+	pub GetOptionalSupport: unsafe extern "C" fn(env: *mut JNIEnv, support_ptr: *mut jmmOptionalSupport) -> jint,
+	pub GetThreadInfo: unsafe extern "C" fn(
 		env: *mut JNIEnv,
 		ids: jlongArray,
 		maxDepth: jint,
 		infoArray: jobjectArray,
 	) -> jint,
-	pub GetMemoryPools: extern "C" fn(env: *mut JNIEnv, mgr: jobject) -> jobjectArray,
-	pub GetMemoryManagers: extern "C" fn(env: *mut JNIEnv, pool: jobject) -> jobjectArray,
-	pub GetMemoryPoolUsage: extern "C" fn(env: *mut JNIEnv, pool: jobject) -> jobject,
-	pub GetPeakMemoryPoolUsage: extern "C" fn(env: *mut JNIEnv, pool: jobject) -> jobject,
-	pub GetTotalThreadAllocatedMemory: extern "C" fn(env: *mut JNIEnv) -> jlong,
-	pub GetOneThreadAllocatedMemory: extern "C" fn(env: *mut JNIEnv, thread_id: jlong) -> jlong,
-	pub GetThreadAllocatedMemory: extern "C" fn(env: *mut JNIEnv, ids: jlongArray, sizeArray: jlongArray) -> jlong,
-	pub GetMemoryUsage: extern "C" fn(env: *mut JNIEnv, heap: jboolean) -> jobject,
+	pub GetMemoryPools: unsafe extern "C" fn(env: *mut JNIEnv, mgr: jobject) -> jobjectArray,
+	pub GetMemoryManagers: unsafe extern "C" fn(env: *mut JNIEnv, pool: jobject) -> jobjectArray,
+	pub GetMemoryPoolUsage: unsafe extern "C" fn(env: *mut JNIEnv, pool: jobject) -> jobject,
+	pub GetPeakMemoryPoolUsage: unsafe extern "C" fn(env: *mut JNIEnv, pool: jobject) -> jobject,
+	pub GetTotalThreadAllocatedMemory: unsafe extern "C" fn(env: *mut JNIEnv) -> jlong,
+	pub GetOneThreadAllocatedMemory: unsafe extern "C" fn(env: *mut JNIEnv, thread_id: jlong) -> jlong,
+	pub GetThreadAllocatedMemory: unsafe extern "C" fn(env: *mut JNIEnv, ids: jlongArray, sizeArray: jlongArray) -> jlong,
+	pub GetMemoryUsage: unsafe extern "C" fn(env: *mut JNIEnv, heap: jboolean) -> jobject,
 
-	pub GetLongAttribute: extern "C" fn(env: *mut JNIEnv, obj: jobject, att: jmmLongAttribute) -> jlong,
-	pub GetBoolAttribute: extern "C" fn(env: *mut JNIEnv, att: jmmBoolAttribute) -> jboolean,
-	pub SetBoolAttribute: extern "C" fn(env: *mut JNIEnv, att: jmmBoolAttribute, flag: jboolean) -> jboolean,
+	pub GetLongAttribute: unsafe extern "C" fn(env: *mut JNIEnv, obj: jobject, att: jmmLongAttribute) -> jlong,
+	pub GetBoolAttribute: unsafe extern "C" fn(env: *mut JNIEnv, att: jmmBoolAttribute) -> jboolean,
+	pub SetBoolAttribute: unsafe extern "C" fn(env: *mut JNIEnv, att: jmmBoolAttribute, flag: jboolean) -> jboolean,
 
-	pub GetLongAttributes: extern "C" fn(
+	pub GetLongAttributes: unsafe extern "C" fn(
 		env: *mut JNIEnv,
 		obj: jobject,
 		atts: *mut jmmLongAttribute,
 		count: jint,
 		result: *mut jlong,
 	) -> jint,
-	pub FindCircularBlockedThreads: extern "C" fn(env: *mut JNIEnv) -> jobjectArray,
+	pub FindCircularBlockedThreads: unsafe extern "C" fn(env: *mut JNIEnv) -> jobjectArray,
 
 	// Not used in JDK 6 or JDK 7
-	pub GetThreadCpuTime: extern "C" fn(env: *mut JNIEnv, thread_id: jlong) -> jlong,
+	pub GetThreadCpuTime: unsafe extern "C" fn(env: *mut JNIEnv, thread_id: jlong) -> jlong,
 
-	pub GetVMGlobalNames: extern "C" fn(env: *mut JNIEnv) -> jobjectArray,
-	pub GetVMGlobals: extern "C" fn(
+	pub GetVMGlobalNames: unsafe extern "C" fn(env: *mut JNIEnv) -> jobjectArray,
+	pub GetVMGlobals: unsafe extern "C" fn(
 		env: *mut JNIEnv,
 		names: jobjectArray,
 		globals: *mut jmmVMGlobal,
 		count: jint,
 	) -> jint,
 
-	pub GetInternalThreadTimes: extern "C" fn(env: *mut JNIEnv, names: jobjectArray, times: jlongArray) -> jint,
+	pub GetInternalThreadTimes: unsafe extern "C" fn(env: *mut JNIEnv, names: jobjectArray, times: jlongArray) -> jint,
 
-	pub ResetStatistic: extern "C" fn(env: *mut JNIEnv, obj: jvalue, type_: jmmStatisticType) -> jboolean,
+	pub ResetStatistic: unsafe extern "C" fn(env: *mut JNIEnv, obj: jvalue, type_: jmmStatisticType) -> jboolean,
 
-	pub SetPoolSensor: extern "C" fn(
+	pub SetPoolSensor: unsafe extern "C" fn(
 		env: *mut JNIEnv,
 		pool: jobject,
 		type_: jmmThresholdType,
 		sensor: jobject,
 	) -> jboolean,
-	pub SetPoolThreshold: extern "C" fn(
+	pub SetPoolThreshold: unsafe extern "C" fn(
 		env: *mut JNIEnv,
 		pool: jobject,
 		type_: jmmThresholdType,
 		threshold: jlong,
 	) -> jlong,
-	pub GetPoolCollectionUsage: extern "C" fn(env: *mut JNIEnv, pool: jobject) -> jobject,
+	pub GetPoolCollectionUsage: unsafe extern "C" fn(env: *mut JNIEnv, pool: jobject) -> jobject,
 
-	pub GetGCExtAttributeInfo: extern "C" fn(
+	pub GetGCExtAttributeInfo: unsafe extern "C" fn(
 		env: *mut JNIEnv,
 		mgr: jobject,
 		ext_info: *mut jmmExtAttributeInfo,
 		count: jint,
 	) -> jint,
-	pub GetLastGCStat: extern "C" fn(env: *mut JNIEnv, mgr: jobject, gc_stat: *mut jmmGCStat),
+	pub GetLastGCStat: unsafe extern "C" fn(env: *mut JNIEnv, mgr: jobject, gc_stat: *mut jmmGCStat),
 
-	pub GetThreadCpuTimeWithKind: extern "C" fn(env: *mut JNIEnv, thread_id: jlong, user_sys_cpu_time: jboolean) -> jlong,
-	pub GetThreadCpuTimesWithKind: extern "C" fn(
+	pub GetThreadCpuTimeWithKind: unsafe extern "C" fn(env: *mut JNIEnv, thread_id: jlong, user_sys_cpu_time: jboolean) -> jlong,
+	pub GetThreadCpuTimesWithKind: unsafe extern "C" fn(
 		env: *mut JNIEnv,
 		ids: jlongArray,
 		timeArray: jlongArray,
 		user_sys_cpu_time: jboolean,
 	),
 
-	pub DumpHeap0: extern "C" fn(env: *mut JNIEnv, outputfile: jstring, live: jboolean) -> jint,
-	pub FindDeadlocks: extern "C" fn(env: *mut JNIEnv, object_monitors_only: jboolean) -> jobjectArray,
-	pub SetVMGlobal: extern "C" fn(env: *mut JNIEnv, flag_name: jstring, new_value: jvalue),
+	pub DumpHeap0: unsafe extern "C" fn(env: *mut JNIEnv, outputfile: jstring, live: jboolean) -> jint,
+	pub FindDeadlocks: unsafe extern "C" fn(env: *mut JNIEnv, object_monitors_only: jboolean) -> jobjectArray,
+	pub SetVMGlobal: unsafe extern "C" fn(env: *mut JNIEnv, flag_name: jstring, new_value: jvalue),
 	pub reserved6: *mut c_void,
-	pub DumpThreads: extern "C" fn(
+	pub DumpThreads: unsafe extern "C" fn(
 		env: *mut JNIEnv,
 		ids: jlongArray,
 		lockedMonitors: jboolean,
 		lockedSynchronizers: jboolean,
 		maxDepth: jint,
 	) -> jobjectArray,
-	pub SetGCNotificationEnabled: extern "C" fn(env: *mut JNIEnv, mgs: jobject, enabled: jboolean),
-	pub GetDiagnosticCommands: extern "C" fn(env: *mut JNIEnv) -> jobjectArray,
-	pub GetDiagnosticCommandInfo: extern "C" fn(env: *mut JNIEnv, cmds: jobjectArray, infoArray: *mut dcmdInfo),
-	pub GetDiagnosticCommandArgumentsInfo: extern "C" fn(env: *mut JNIEnv, command: jstring, infoArray: *mut dcmdArgInfo),
-	pub ExecuteDiagnosticCommand: extern "C" fn(env: *mut JNIEnv, command: jstring) -> jstring,
-	pub SetDiagnosticFrameworkNotificationEnabled: extern "C" fn(env: *mut JNIEnv, enabled: jboolean),
+	pub SetGCNotificationEnabled: unsafe extern "C" fn(env: *mut JNIEnv, mgs: jobject, enabled: jboolean),
+	pub GetDiagnosticCommands: unsafe extern "C" fn(env: *mut JNIEnv) -> jobjectArray,
+	pub GetDiagnosticCommandInfo: unsafe extern "C" fn(env: *mut JNIEnv, cmds: jobjectArray, infoArray: *mut dcmdInfo),
+	pub GetDiagnosticCommandArgumentsInfo: unsafe extern "C" fn(env: *mut JNIEnv, command: jstring, infoArray: *mut dcmdArgInfo),
+	pub ExecuteDiagnosticCommand: unsafe extern "C" fn(env: *mut JNIEnv, command: jstring) -> jstring,
+	pub SetDiagnosticFrameworkNotificationEnabled: unsafe extern "C" fn(env: *mut JNIEnv, enabled: jboolean),
 }

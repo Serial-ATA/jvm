@@ -13,6 +13,7 @@ use platform::libs::Library;
 
 pub mod java;
 mod jdk;
+pub mod jmm;
 pub mod jni;
 pub mod jvm;
 pub mod jvmti;

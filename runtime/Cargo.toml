@@ -14,6 +14,7 @@ classfile.workspace = true
 common.workspace = true
 instructions.workspace = true
 jimage.workspace = true
+jmm.workspace = true
 jni.workspace = true
 jvmti.workspace = true
 vm_symbols.workspace = true
