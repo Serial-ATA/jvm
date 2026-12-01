@@ -107,8 +107,9 @@ macro_rules! tags {
 tags! {
 	pub enum Tag {
 		Class = "class",
-		Init = "init",
 		Exceptions = "exceptions",
+		Init = "init",
+		Jni = "jni",
 		Library = "library",
 	}
 }

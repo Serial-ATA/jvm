@@ -11,6 +11,9 @@ use crate::thread::exceptions::{Exception, Throws};
 use crate::thread::{JavaThread, JavaThreadBuilder};
 use crate::{classes, java_call};
 
+use std::sync::LazyLock;
+use std::time::SystemTime;
+
 use classfile::accessflags::MethodAccessFlags;
 use instructions::Operand;
 use jni::error::JniError;
@@ -71,6 +74,13 @@ pub fn create_java_vm(args: Option<&JavaVMInitArgs>) -> Result<JavaVm, Initializ
 	Ok(unsafe { main_java_vm() })
 }
 
+static INIT_DONE_TIME: LazyLock<SystemTime> = LazyLock::new(|| SystemTime::now());
+
+/// The time that the VM finished initialization
+pub fn init_done_time() -> SystemTime {
+	*LazyLock::get(&INIT_DONE_TIME).expect("should be initialized")
+}
+
 /// The entire initialization stage of the VM
 ///
 /// The bulk of initialization is handled in the `java.lang.System#initPhase{1,2,3}` methods, but there
@@ -123,6 +133,8 @@ pub(crate) fn initialize_thread(
 		init_phase_2(thread).map_err(InitializationError::Other)?;
 		init_phase_3(thread).map_err(InitializationError::Other)?;
 	}
+
+	LazyLock::force(&INIT_DONE_TIME);
 
 	Ok(())
 }

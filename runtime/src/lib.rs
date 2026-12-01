@@ -23,6 +23,7 @@
 #![feature(panic_update_hook)]
 #![feature(integer_casts)]
 #![feature(atomic_ptr_null)]
+#![feature(time_saturating_systemtime)]
 
 #[cfg(not(target_pointer_width = "64"))]
 compile_error!("The VM only supports 64-bit systems!");
