@@ -1,5 +1,6 @@
 use super::convert_operand;
 use super::references::{JObjectExt, field_ref_from_jfieldid};
+use crate::native::jni::JniEnvExt;
 use crate::objects::class::ClassPtr;
 use crate::objects::instance::Instance;
 use crate::symbols::Symbol;
@@ -9,6 +10,7 @@ use crate::thread::exceptions::{Throws, throw};
 use core::ffi::c_char;
 use std::ffi::CStr;
 
+use ::jni::env::JniEnv;
 use ::jni::sys::{
 	JNIEnv, jboolean, jbyte, jchar, jclass, jdouble, jfieldID, jfloat, jint, jlong, jobject, jshort,
 };
@@ -72,16 +74,19 @@ pub extern "system" fn GetFieldID(
 }
 
 macro_rules! impl_get_field {
-    ($($name:ident |$value:ident| $transformer:block => $ret_ty:ty),* $(,)?) => {
+    ($($name:ident,$static_name:ident |$value:ident| $transformer:block => $ret_ty:ty),* $(,)?) => {
         $(
+            // --------------
+            //   NON-STATIC
+            // --------------
+
             #[allow(trivial_numeric_casts)]
             pub extern "system" fn $name(
                 env: *mut JNIEnv,
                 obj: jobject,
                 fieldID: jfieldID,
             ) -> $ret_ty {
-                let thread = JavaThread::current();
-                assert_eq!(thread.env().raw(), env);
+                let thread = unsafe { JniEnv::from_raw(env).thread() };
 
                 let Some(obj) = (unsafe { obj.to_reference() }) else {
                     panic!("null object passed to `{}`", stringify!($name));
@@ -94,28 +99,54 @@ macro_rules! impl_get_field {
                 let $value = convert_operand(thread, obj.get_field_value(field));
                 $transformer
             }
+
+            // --------------
+            //     STATIC
+            // --------------
+
+            #[allow(trivial_numeric_casts)]
+            pub extern "system" fn $static_name(
+                env: *mut JNIEnv,
+                clazz: jclass,
+                fieldID: jfieldID,
+            ) -> $ret_ty {
+                let thread = unsafe { JniEnv::from_raw(env).thread() };
+
+                let Some(field) = (unsafe { field_ref_from_jfieldid(fieldID) }) else {
+                    panic!("bad field ID");
+                };
+
+                let mirror = field.class.mirror();
+
+                let $value = convert_operand(thread, mirror.get_field_value(field));
+                $transformer
+            }
         )*
     }
 }
 
 #[rustfmt::skip]
 impl_get_field!(
-	GetObjectField  |value| { unsafe { value.l           } } => jobject,
-	GetBooleanField |value| { unsafe { value.i != 0      } } => jboolean,
-	GetByteField    |value| { unsafe { value.i as jbyte  } } => jbyte,
-	GetCharField    |value| { unsafe { value.i as jchar  } } => jchar,
-	GetShortField   |value| { unsafe { value.i as jshort } } => jshort,
-	GetIntField     |value| { unsafe { value.i           } } => jint,
-	GetLongField    |value| { unsafe { value.j           } } => jlong,
-	GetFloatField   |value| { unsafe { value.f           } } => jfloat,
-	GetDoubleField  |value| { unsafe { value.d           } } => jdouble,
+	GetObjectField,GetStaticObjectField   |value| { unsafe { value.l           } } => jobject,
+	GetBooleanField,GetStaticBooleanField |value| { unsafe { value.i != 0      } } => jboolean,
+	GetByteField,GetStaticByteField       |value| { unsafe { value.i as jbyte  } } => jbyte,
+	GetCharField,GetStaticCharField       |value| { unsafe { value.i as jchar  } } => jchar,
+	GetShortField,GetStaticShortField     |value| { unsafe { value.i as jshort } } => jshort,
+	GetIntField,GetStaticIntField         |value| { unsafe { value.i           } } => jint,
+	GetLongField,GetStaticLongField       |value| { unsafe { value.j           } } => jlong,
+	GetFloatField,GetStaticFloatField     |value| { unsafe { value.f           } } => jfloat,
+	GetDoubleField,GetStaticDoubleField   |value| { unsafe { value.d           } } => jdouble,
 );
 
 macro_rules! impl_set_field {
     (
-        $($name:ident($jni_ty:ty) |$value:ident| $transformer:block),* $(,)?
+        $($name:ident,$static_name:ident ($jni_ty:ty) |$value:ident| $transformer:block),* $(,)?
     ) => {
         $(
+            // --------------
+            //   NON-STATIC
+            // --------------
+
             #[allow(trivial_numeric_casts)]
             pub extern "system" fn $name(
                 env: *mut JNIEnv,
@@ -136,21 +167,40 @@ macro_rules! impl_set_field {
 
                 obj.put_field_value(field, $transformer)
             }
+
+            // --------------
+            //     STATIC
+            // --------------
+
+            pub unsafe extern "system" fn $static_name(
+                env: *mut JNIEnv,
+                _clazz: jclass,
+                fieldID: jfieldID,
+                $value: $jni_ty,
+            ) {
+                let Some(field) = (unsafe { field_ref_from_jfieldid(fieldID) }) else {
+                    panic!("Invalid field ID");
+                };
+
+                let mirror = field.class.mirror();
+
+                mirror.put_field_value(field, $transformer)
+            }
         )*
     }
 }
 
 #[rustfmt::skip]
 impl_set_field!(
-	SetObjectField(jobject)   |val| { Operand::Reference(unsafe { val.to_reference_maybe_null() }) },
-	SetBooleanField(jboolean) |val| { Operand::Int(jint::from(val))                                },
-	SetByteField(jbyte)       |val| { Operand::Int(jint::from(val))                                },
-	SetCharField(jchar)       |val| { Operand::Int(jint::from(val))                                },
-	SetShortField(jshort)     |val| { Operand::Int(jint::from(val))                                },
-	SetIntField(jint)         |val| { Operand::Int(val)                                            },
-	SetLongField(jlong)       |val| { Operand::Long(val)                                           },
-	SetFloatField(jfloat)     |val| { Operand::Float(val)                                          },
-	SetDoubleField(jdouble)   |val| { Operand::Double(val)                                         },
+	SetObjectField,SetStaticObjectField (jobject)    |val| { Operand::Reference(unsafe { val.to_reference_maybe_null() }) },
+	SetBooleanField,SetStaticBooleanField (jboolean) |val| { Operand::Int(jint::from(val))                                },
+	SetByteField,SetStaticByteField (jbyte)          |val| { Operand::Int(jint::from(val))                                },
+	SetCharField,SetStaticCharField (jchar)          |val| { Operand::Int(jint::from(val))                                },
+	SetShortField,SetStaticShortField (jshort)       |val| { Operand::Int(jint::from(val))                                },
+	SetIntField,SetStaticIntField (jint)             |val| { Operand::Int(val)                                            },
+	SetLongField,SetStaticLongField (jlong)          |val| { Operand::Long(val)                                           },
+	SetFloatField,SetStaticFloatField (jfloat)       |val| { Operand::Float(val)                                          },
+	SetDoubleField,SetStaticDoubleField (jdouble)    |val| { Operand::Double(val)                                         },
 );
 
 // --------------
@@ -177,164 +227,4 @@ pub extern "system" fn GetStaticFieldID(
 			std::ptr::null_mut()
 		},
 	}
-}
-
-pub extern "system" fn GetStaticObjectField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-) -> jobject {
-	unimplemented!("jni::GetStaticObjectField");
-}
-
-pub extern "system" fn GetStaticBooleanField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-) -> jboolean {
-	unimplemented!("jni::GetStaticBooleanField");
-}
-
-pub extern "system" fn GetStaticByteField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-) -> jbyte {
-	unimplemented!("jni::GetStaticByteField");
-}
-
-pub extern "system" fn GetStaticCharField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-) -> jchar {
-	unimplemented!("jni::GetStaticCharField");
-}
-
-pub extern "system" fn GetStaticShortField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-) -> jshort {
-	unimplemented!("jni::GetStaticShortField");
-}
-
-pub extern "system" fn GetStaticIntField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-) -> jint {
-	unimplemented!("jni::GetStaticIntField");
-}
-
-pub extern "system" fn GetStaticLongField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-) -> jlong {
-	unimplemented!("jni::GetStaticLongField");
-}
-
-pub extern "system" fn GetStaticFloatField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-) -> jfloat {
-	unimplemented!("jni::GetStaticFloatField");
-}
-
-pub extern "system" fn GetStaticDoubleField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-) -> jdouble {
-	unimplemented!("jni::GetStaticDoubleField");
-}
-
-pub unsafe extern "system" fn SetStaticObjectField(
-	env: *mut JNIEnv,
-	_clazz: jclass,
-	fieldID: jfieldID,
-	value: jobject,
-) {
-	let Some(field) = (unsafe { field_ref_from_jfieldid(fieldID) }) else {
-		panic!("Invalid field ID");
-	};
-
-	let value = unsafe { value.to_reference_maybe_null() };
-	let mirror = field.class.mirror();
-
-	mirror.put_field_value(field, Operand::Reference(value))
-}
-
-pub extern "system" fn SetStaticBooleanField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-	value: jboolean,
-) {
-	unimplemented!("jni::SetStaticBooleanField")
-}
-
-pub extern "system" fn SetStaticByteField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-	value: jbyte,
-) {
-	unimplemented!("jni::SetStaticByteField");
-}
-
-pub extern "system" fn SetStaticCharField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-	value: jchar,
-) {
-	unimplemented!("jni::SetStaticCharField");
-}
-
-pub extern "system" fn SetStaticShortField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-	value: jshort,
-) {
-	unimplemented!("jni::SetStaticShortField")
-}
-
-pub extern "system" fn SetStaticIntField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-	value: jint,
-) {
-	unimplemented!("jni::SetStaticIntField");
-}
-
-pub extern "system" fn SetStaticLongField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-	value: jlong,
-) {
-	unimplemented!("jni::SetStaticLongField");
-}
-
-pub extern "system" fn SetStaticFloatField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-	value: jfloat,
-) {
-	unimplemented!("jni::SetStaticFloatField")
-}
-
-pub extern "system" fn SetStaticDoubleField(
-	env: *mut JNIEnv,
-	clazz: jclass,
-	fieldID: jfieldID,
-	value: jdouble,
-) {
-	unimplemented!("jni::SetStaticDoubleField")
 }
