@@ -1,5 +1,6 @@
-use super::ClassLoader;
+use super::{ClassLoader, ClassLoaderType};
 use crate::classes;
+use crate::modules::Module;
 use crate::objects::reference::Reference;
 
 use std::cell::SyncUnsafeCell;
@@ -39,6 +40,12 @@ impl ClassLoaderSet {
 			return list.back().unwrap();
 		}
 
+		let unnamed_module_obj = classes::java::lang::ClassLoader::unnamedModule(loader);
+		assert!(
+			!unnamed_module_obj.is_null()
+				&& unnamed_module_obj.is_instance_of(crate::globals::classes::java_lang_Module())
+		);
+
 		let class_loader = ClassLoader::from_obj(loader);
 
 		let list = unsafe { &mut *CLASS_LOADER_SET.list.get() };
@@ -51,6 +58,15 @@ impl ClassLoaderSet {
 			loader,
 			std::ptr::from_ref(ret) as jlong,
 		);
+
+		// `ModuleSet::set_unnamed()` requires the classloader ptr to be set
+		let ClassLoaderType::Normal { modules, .. } = &ret.inner else {
+			unreachable!();
+		};
+
+		let unnamed_module =
+			Module::unnamed(unnamed_module_obj).expect("unnamed module creation failed");
+		modules.set_unnamed(unnamed_module, ret);
 
 		ret
 	}

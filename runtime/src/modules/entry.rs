@@ -11,6 +11,7 @@ use std::cell::SyncUnsafeCell;
 use std::collections::HashSet;
 use std::fmt::{Debug, Formatter};
 use std::hash::Hash;
+use std::sync::OnceLock;
 
 use jni::sys::jlong;
 
@@ -25,7 +26,7 @@ pub struct Module {
 	// These fields are only ever mutated while the module lock is held
 	flags: SyncUnsafeCell<ModuleFlags>,
 	reads: SyncUnsafeCell<HashSet<&'static Self>>,
-	loader: SyncUnsafeCell<Option<&'static ClassLoader>>, // Set in `ModuleSet::add()`
+	loader: OnceLock<&'static ClassLoader>, // Set in `ModuleSet::add()`
 
 	open: bool,
 
@@ -81,7 +82,7 @@ impl Module {
 				can_read_all_unnamed: false,
 			}),
 			reads: SyncUnsafeCell::new(HashSet::new()),
-			loader: SyncUnsafeCell::new(None),
+			loader: OnceLock::new(),
 
 			name: Some(sym!(java_base)),
 			open: false,
@@ -112,9 +113,8 @@ impl Module {
 
 		assert!(obj.is_class(), "invalid associated object for module");
 
+		self.loader.set(ClassLoader::bootstrap()).unwrap();
 		unsafe {
-			*self.loader.get() = Some(ClassLoader::bootstrap());
-
 			*self.obj.get() = obj;
 			*self.version.get() = version;
 			*self.location.get() = location;
@@ -158,7 +158,7 @@ impl Module {
 				can_read_all_unnamed: true,
 			}),
 			reads: SyncUnsafeCell::new(HashSet::new()),
-			loader: SyncUnsafeCell::new(None),
+			loader: OnceLock::new(),
 
 			obj: SyncUnsafeCell::new(obj),
 			open: true,
@@ -245,7 +245,7 @@ impl Module {
 					can_read_all_unnamed: false,
 				}),
 				reads: SyncUnsafeCell::new(HashSet::new()),
-				loader: SyncUnsafeCell::new(None),
+				loader: OnceLock::new(),
 
 				obj: SyncUnsafeCell::new(obj),
 				open: is_open,
@@ -372,12 +372,14 @@ impl Module {
 	}
 
 	// Called in `ModuleSet::add`
-	pub(super) fn set_classloader(&mut self, loader: &'static ClassLoader) {
-		*self.loader.get_mut() = Some(loader);
+	pub(super) fn set_classloader(&self, loader: &'static ClassLoader) {
+		self.loader.set(loader).expect("should be called once");
 	}
 
 	pub fn classloader(&self) -> &'static ClassLoader {
-		unsafe { *self.loader.get() }.expect("loader should always be available")
+		self.loader
+			.get()
+			.expect("loader should always be available")
 	}
 
 	pub fn version(&self) -> Option<Symbol> {

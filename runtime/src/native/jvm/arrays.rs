@@ -3,7 +3,7 @@ use crate::native::jni::references::JObjectExt;
 use crate::objects::instance::array::{
 	ObjectArrayInstance, PrimitiveArrayInstance, PrimitiveArrayInstanceRef,
 };
-use crate::objects::reference::Reference;
+use crate::objects::reference::{Reference, ReferenceType};
 use crate::thread::exceptions::{handle_exception, throw_with_ret};
 
 use std::ffi::c_uchar;
@@ -42,8 +42,21 @@ pub extern "C" fn JVM_IsNullRestrictedArray(_env: JniEnv, _array: JArray) -> jbo
 }
 
 #[jni_call]
-pub extern "C" fn JVM_GetArrayLength(_env: JniEnv, _array: JObject) -> jint {
-	todo!()
+pub extern "C" fn JVM_GetArrayLength(env: JniEnv, array: JObject) -> jint {
+	let thread = unsafe { env.thread() };
+
+	let Some(array_obj) = (unsafe { array.to_reference() }) else {
+		throw_with_ret!(0, thread, NullPointerException);
+	};
+
+	if !matches!(
+		array_obj.ty(),
+		Some(ReferenceType::PrimitiveArray | ReferenceType::ObjectArray)
+	) {
+		throw_with_ret!(0, thread, IllegalArgumentException);
+	}
+
+	handle_exception!(0, thread, array_obj.array_length().map(|len| len as jint))
 }
 
 #[jni_call]

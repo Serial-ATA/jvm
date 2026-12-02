@@ -40,8 +40,6 @@ const SUPPORTED_MAJOR_VERSION_RANGE: RangeInclusive<u1> =
 /// ability to be unloaded *before* the loader, which is not possible with a normal class loader.
 enum ClassLoaderType {
 	Normal {
-		unnamed_module: SyncUnsafeCell<Option<&'static Module>>,
-
 		classes: Mutex<HashMap<Symbol, ClassPtr>>,
 
 		// TODO: Is there a better way to do this?
@@ -97,15 +95,6 @@ impl ClassLoader {
 		assert!(!obj.is_null(), "cannot create ClassLoader from null obj");
 		assert!(obj.is_instance_of(crate::globals::classes::java_lang_ClassLoader()));
 
-		let unnamed_module_obj = classes::java::lang::ClassLoader::unnamedModule(obj);
-		assert!(
-			!unnamed_module_obj.is_null()
-				&& unnamed_module_obj.is_instance_of(crate::globals::classes::java_lang_Module())
-		);
-
-		let unnamed_module =
-			Module::unnamed(unnamed_module_obj).expect("unnamed module creation failed");
-
 		let (name, name_and_id) = Self::extract_name_and_id(obj);
 
 		Self {
@@ -114,7 +103,6 @@ impl ClassLoader {
 			name_and_id,
 
 			inner: ClassLoaderType::Normal {
-				unnamed_module: SyncUnsafeCell::new(Some(Box::leak(Box::new(unnamed_module)))),
 				classes: Mutex::new(HashMap::new()),
 
 				// Never initialized for non-bootstrap loaders
@@ -225,7 +213,6 @@ impl ClassLoader {
 				name_and_id: name_sym,
 
 				inner: ClassLoaderType::Normal {
-					unnamed_module: SyncUnsafeCell::new(None),
 					classes: Mutex::new(HashMap::new()),
 
 					java_base: SyncUnsafeCell::new(None),
@@ -277,19 +264,11 @@ impl ClassLoader {
 	/// only be set once.
 	pub fn set_bootloader_unnamed_module(entry: Module) {
 		let bootloader = ClassLoader::bootstrap();
-		let ClassLoaderType::Normal { unnamed_module, .. } = &bootloader.inner else {
+		let ClassLoaderType::Normal { modules, .. } = &bootloader.inner else {
 			unreachable!("bootloader is not a hidden classloader");
 		};
 
-		let ptr = unnamed_module.get();
-		assert!(
-			unsafe { (*ptr).is_none() },
-			"Attempt to set unnamed module for bootloader twice"
-		);
-
-		unsafe {
-			*ptr = Some(Box::leak(Box::new(entry)));
-		}
+		modules.set_unnamed(entry, bootloader);
 	}
 }
 
@@ -304,11 +283,11 @@ impl ClassLoader {
 	}
 
 	pub fn unnamed_module(&self) -> &'static Module {
-		let ClassLoaderType::Normal { unnamed_module, .. } = &self.inner else {
+		let ClassLoaderType::Normal { modules, .. } = &self.inner else {
 			unreachable!("should never be called on hidden classloaders")
 		};
 
-		unsafe { &*unnamed_module.get() }.expect("unnamed module should be set")
+		modules.unnamed()
 	}
 }
 
