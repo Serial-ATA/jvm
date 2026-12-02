@@ -10,14 +10,14 @@ use crate::objects::method::Method;
 use crate::objects::reference::Reference;
 use crate::symbols::{Symbol, sym};
 use crate::thread::JavaThread;
-use crate::thread::exceptions::{Throws, throw};
+use crate::thread::exceptions::{Exception, ExceptionKind, Throws, throw};
 
 use std::cell::UnsafeCell;
 use std::collections::HashSet;
 use std::sync::{Condvar, Mutex, MutexGuard};
 
-use classfile::FieldType;
 use classfile::accessflags::MethodAccessFlags;
+use classfile::{FieldType, MethodDescriptor};
 use instructions::Operand;
 
 // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-5.html#jvms-5.5
@@ -265,7 +265,7 @@ impl Class {
 		}
 
 		//    3.3. Otherwise, method lookup fails.
-		throw!(@DEFER NoSuchMethodError);
+		Throws::Exception(no_such_method_error(self, name, descriptor))
 	}
 
 	pub fn resolve_method_step_two(
@@ -353,7 +353,7 @@ impl Class {
 		}
 
 		// 6. Otherwise, method lookup fails.
-		throw!(@DEFER NoSuchMethodError);
+		Throws::Exception(no_such_method_error(self, name, descriptor))
 	}
 
 	fn resolve_method_in_superinterfaces(
@@ -649,4 +649,12 @@ impl Class {
 
 		method
 	}
+}
+
+fn no_such_method_error(class: &Class, name: Symbol, descriptor: Symbol) -> Exception {
+	let descriptor = MethodDescriptor::parse(&mut descriptor.as_bytes()).expect("valid descriptor");
+	Exception::with_message(
+		ExceptionKind::NoSuchMethodError,
+		format!("'{}'", Method::external_name_for(class, name, &descriptor)),
+	)
 }

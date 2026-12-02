@@ -2,7 +2,7 @@ pub mod spec;
 
 use crate::native::NativeMethodPtr;
 use crate::native::jni::references::JObjectExt;
-use crate::objects::class::ClassPtr;
+use crate::objects::class::{Class, ClassPtr};
 use crate::objects::constant_pool::cp_types;
 use crate::objects::constant_pool::cp_types::MethodEntry;
 use crate::objects::instance::array::{
@@ -305,14 +305,21 @@ impl Method {
 		unsafe { *self.entry_point.get() }
 	}
 
+	/// Get the external ("pretty") name of the method
+	///
+	/// This is used in any user-facing messages (e.g., exceptions)
 	pub fn external_name(&self) -> String {
+		Self::external_name_for(&*self.class(), self.name, &self.descriptor)
+	}
+
+	/// Same as [`Method::external_name()`], but doesn't require a method
+	pub fn external_name_for(class: &Class, name: Symbol, descriptor: &MethodDescriptor) -> String {
 		let mut external_name = format!(
-			"{} {}.{}(",
-			self.descriptor.return_type.as_java_type(true),
-			self.class.external_name(),
-			self.name
+			"{} {}.{name}(",
+			descriptor.return_type.as_java_type(true),
+			class.external_name(),
 		);
-		for param in &self.descriptor.parameters {
+		for param in &descriptor.parameters {
 			external_name.push_str(&param.as_java_type(true));
 		}
 		external_name.push(')');
