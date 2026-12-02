@@ -1,3 +1,4 @@
+use crate::classes::AsClassInstanceRef;
 use crate::objects::class::ClassPtr;
 use crate::objects::constant_pool::ConstantPool;
 use crate::objects::instance::Instance;
@@ -21,8 +22,9 @@ pub fn new(class: ClassPtr, thread: &'static JavaThread) -> Throws<ClassInstance
 	Throws::Ok(instance)
 }
 
-pub fn constantPoolOop(instance: ClassInstanceRef) -> &'static ConstantPool {
+pub fn constantPoolOop<I: AsClassInstanceRef>(instance: I) -> &'static ConstantPool {
 	let obj = instance
+		.as_class_instance_ref()
 		.get_field_value0(constantPoolOop_field_index())
 		.expect_reference()
 		.extract_mirror();

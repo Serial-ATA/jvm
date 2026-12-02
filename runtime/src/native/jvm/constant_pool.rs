@@ -1,15 +1,36 @@
 use crate::classes;
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
+use crate::objects::constant_pool::cp_types;
 use crate::objects::reference::Reference;
-use crate::thread::exceptions::Throws;
+use crate::thread::exceptions::{Throws, handle_exception, throw};
 
 use std::ffi::{c_char, c_int, c_uchar};
 
-use jni::env::JniEnv;
-use jni::objects::{JClass, JObject, JObjectArray, JString};
-use jni::sys::{jbyte, jdouble, jfloat, jint, jlong};
+use ::jni::env::JniEnv;
+use ::jni::objects::{JClass, JObject, JObjectArray, JString};
+use ::jni::sys::{jbyte, jdouble, jfloat, jint, jlong};
+use common::int_types::u2;
 use native_macros::jni_call;
+
+fn get_pool_entry<T: cp_types::EntryType>(obj: JObject, index: jint) -> Throws<T::Resolved> {
+	let Some(this) = (unsafe { obj.to_reference() }) else {
+		throw!(@DEFER NullPointerException);
+	};
+
+	if index < 0 || index > u2::MAX as jint {
+		throw!(
+			@DEFER
+			IllegalArgumentException,
+			"bad constant pool index"
+		);
+	}
+
+	let cp = classes::jdk::internal::reflect::ConstantPool::constantPoolOop(this);
+
+	// TODO: `ConstantPool` needs a better optional API
+	cp.get::<T>(index as u2)
+}
 
 #[jni_call]
 pub extern "C" fn JVM_GetClassConstantPool(env: JniEnv, class: JClass) -> JObject {
@@ -125,27 +146,27 @@ pub extern "C" fn JVM_ConstantPoolGetNameAndTypeRefInfoAt(
 }
 
 #[jni_call]
-pub extern "C" fn JVM_ConstantPoolGetIntAt(_env: JniEnv, _obj: JObject, _index: jint) -> jint {
-	todo!()
+pub extern "C" fn JVM_ConstantPoolGetIntAt(env: JniEnv, obj: JObject, index: jint) -> jint {
+	let thread = unsafe { env.thread() };
+	handle_exception!(0, thread, get_pool_entry::<cp_types::Integer>(obj, index))
 }
 
 #[jni_call]
-pub extern "C" fn JVM_ConstantPoolGetLongAt(_env: JniEnv, _obj: JObject, _index: jint) -> jlong {
-	todo!()
+pub extern "C" fn JVM_ConstantPoolGetLongAt(env: JniEnv, obj: JObject, index: jint) -> jlong {
+	let thread = unsafe { env.thread() };
+	handle_exception!(0, thread, get_pool_entry::<cp_types::Long>(obj, index))
 }
 
 #[jni_call]
-pub extern "C" fn JVM_ConstantPoolGetFloatAt(_env: JniEnv, _obj: JObject, _index: jint) -> jfloat {
-	todo!()
+pub extern "C" fn JVM_ConstantPoolGetFloatAt(env: JniEnv, obj: JObject, index: jint) -> jfloat {
+	let thread = unsafe { env.thread() };
+	handle_exception!(0., thread, get_pool_entry::<cp_types::Float>(obj, index))
 }
 
 #[jni_call]
-pub extern "C" fn JVM_ConstantPoolGetDoubleAt(
-	_env: JniEnv,
-	_obj: JObject,
-	_index: jint,
-) -> jdouble {
-	todo!()
+pub extern "C" fn JVM_ConstantPoolGetDoubleAt(env: JniEnv, obj: JObject, index: jint) -> jdouble {
+	let thread = unsafe { env.thread() };
+	handle_exception!(0., thread, get_pool_entry::<cp_types::Double>(obj, index))
 }
 
 #[jni_call]
@@ -158,8 +179,19 @@ pub extern "C" fn JVM_ConstantPoolGetStringAt(
 }
 
 #[jni_call]
-pub extern "C" fn JVM_ConstantPoolGetUTF8At(_env: JniEnv, _obj: JObject, _index: jint) -> JString {
-	todo!()
+pub extern "C" fn JVM_ConstantPoolGetUTF8At(env: JniEnv, obj: JObject, index: jint) -> JString {
+	let thread = unsafe { env.thread() };
+
+	let sym = handle_exception!(
+		JString::null(),
+		thread,
+		get_pool_entry::<cp_types::ConstantUtf8>(obj, index)
+	);
+
+	let ptr = thread
+		.jni_refs()
+		.allocate(Reference::class(classes::java::lang::String::new(sym)));
+	unsafe { JString::from_raw(ptr) }
 }
 
 #[jni_call]
