@@ -423,7 +423,9 @@ impl Class {
 			"This should never be called on non-array classes"
 		);
 
+		// Strip off the leading '['
 		let mut class_name = &self.name().as_str()[1..];
+
 		let ret;
 		match class_name.as_bytes()[0] {
 			// Multi-dimensional array

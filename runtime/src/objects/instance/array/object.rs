@@ -1,5 +1,6 @@
+use crate::globals::{PRIMITIVE_TYPE_CODES, PRIMITIVE_TYPE_CODES_TO_ARRAY_CODES};
 use crate::objects::class::ClassPtr;
-use crate::objects::instance::array::Array;
+use crate::objects::instance::array::{Array, PrimitiveArrayInstance};
 use crate::objects::instance::object::Object;
 use crate::objects::instance::{CloneableInstance, Header};
 use crate::objects::reference::Reference;
@@ -127,14 +128,41 @@ impl ObjectArrayInstance {
 			};
 
 			let component_name = array_class.array_component_name();
-			let component_class = array_class
-				.loader()
-				.load(component_name)
-				.expect("component classes must exist");
+
+			if !PRIMITIVE_TYPE_CODES.contains(&component_name) {
+				let component_class = array_class
+					.loader()
+					.load(component_name)
+					.expect("component classes must exist");
+
+				for i in 0..parent_count {
+					let instance = ObjectArrayInstance::new(count, array_class)?;
+					inner(instance, parent_count, counts, component_class)?;
+					parent.store(i, Reference::object_array(instance))?;
+				}
+
+				return Throws::Ok(());
+			}
+
+			assert!(
+				counts.next().is_none(),
+				"primitives can only be at the bottom"
+			);
+
+			let component = PRIMITIVE_TYPE_CODES_TO_ARRAY_CODES
+				.iter()
+				.find_map(|(sym, code)| {
+					if *sym == component_name {
+						Some(*code)
+					} else {
+						None
+					}
+				})
+				.expect("all primitive component types should be covered");
+
 			for i in 0..parent_count {
-				let instance = ObjectArrayInstance::new(count, array_class)?;
-				inner(instance, parent_count, counts, component_class)?;
-				parent.store(i, Reference::object_array(instance))?;
+				let array = PrimitiveArrayInstance::new_from_type(component as _, count)?;
+				parent.store(i, Reference::array(array))?;
 			}
 
 			Throws::Ok(())

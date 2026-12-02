@@ -396,11 +396,16 @@ pub extern "C" fn JVM_InitClassName(env: JniEnv, class: JClass) -> JString {
 
 	let this = unsafe { class.to_reference() }.expect("invalid class reference");
 	let this_mirror = this.extract_mirror();
-	let this_mirror_target = this_mirror.target_class();
 
-	let this_name = this_mirror_target.name();
-	let this_binary_name = this_name.as_str().replace('/', ".");
-	let name_string = StringInterner::intern(&*this_binary_name);
+	let name_string = if this_mirror.is_primitive() {
+		classes::java::lang::String::new(this_mirror.primitive_target_name())
+	} else {
+		let this_mirror_target = this_mirror.target_class();
+
+		let this_name = this_mirror_target.name();
+		let this_binary_name = this_name.as_str().replace('/', ".");
+		classes::java::lang::String::new(&*this_binary_name)
+	};
 
 	classes::java::lang::Class::set_name(this_mirror, Reference::class(name_string));
 

@@ -1,11 +1,13 @@
 use crate::classes;
-use crate::globals::{BASE_TYPE_SYMBOLS_TO_FIELD_TYPES, BASE_TYPES_TO_FIELD_TYPES, PRIMITIVES};
+use crate::globals::{
+	BASE_TYPE_SYMBOLS_TO_FIELD_TYPES, BASE_TYPES_TO_FIELD_TYPES, PRIMITIVE_TYPE_CODES,
+};
 use crate::objects::class::ClassPtr;
 use crate::objects::field::Field;
 use crate::objects::instance::object::Object;
 use crate::objects::instance::{Header, Instance};
 use crate::objects::reference::Reference;
-use crate::symbols::Symbol;
+use crate::symbols::{Symbol, sym};
 use crate::thread::JavaThread;
 
 use std::fmt::{Debug, Formatter};
@@ -231,7 +233,7 @@ impl MirrorInstance {
 		let component_type_mirror;
 
 		let component_type = target.array_component_name();
-		if PRIMITIVES.contains(&component_type) {
+		if PRIMITIVE_TYPE_CODES.contains(&component_type) {
 			let component_str = component_type.as_str();
 			let (_, field_type) = BASE_TYPES_TO_FIELD_TYPES
 				.iter()
@@ -316,6 +318,21 @@ impl MirrorInstance {
 		match &self.target {
 			MirrorTarget::Primitive(field_ty) => field_ty,
 			_ => unreachable!("only primitive mirrors should exist within primitive mirrors"),
+		}
+	}
+
+	/// Get the name of the primitive that this mirror is targeting
+	pub fn primitive_target_name(&self) -> Symbol {
+		match self.primitive_target() {
+			FieldType::Byte => sym!(byte),
+			FieldType::Character => sym!(char),
+			FieldType::Double => sym!(double),
+			FieldType::Float => sym!(float),
+			FieldType::Integer => sym!(int),
+			FieldType::Long => sym!(long),
+			FieldType::Short => sym!(short),
+			FieldType::Boolean => sym!(bool),
+			_ => unreachable!(),
 		}
 	}
 

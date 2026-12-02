@@ -1,4 +1,4 @@
-use crate::globals::PRIMITIVES;
+use crate::globals::PRIMITIVE_TYPE_CODES;
 use crate::java_call;
 use crate::logging::info;
 use crate::native::jvm::strings::StringInterner;
@@ -153,7 +153,9 @@ impl Class {
 			//         TC and SC are the same primitive type.
 			let source_component = S_class.array_component_name();
 			let dest_component = T_class.array_component_name();
-			if PRIMITIVES.contains(&source_component) || PRIMITIVES.contains(&dest_component) {
+			if PRIMITIVE_TYPE_CODES.contains(&source_component)
+				|| PRIMITIVE_TYPE_CODES.contains(&dest_component)
+			{
 				return source_component == dest_component;
 			}
 
