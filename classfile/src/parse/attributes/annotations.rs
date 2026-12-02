@@ -1,6 +1,7 @@
 use super::Location;
 use crate::attribute::{
-	Annotation, AttributeTag, AttributeType, RuntimeInvisibleAnnotations, RuntimeVisibleAnnotations,
+	Annotation, AnnotationDefault, AttributeTag, AttributeType, ElementValue,
+	RuntimeInvisibleAnnotations, RuntimeVisibleAnnotations,
 };
 use crate::constant_pool::ConstantPool;
 use crate::error::Result;
@@ -26,11 +27,9 @@ where
 	R: Read,
 {
 	location.verify_valid(AttributeTag::AnnotationDefault, VALID_LOCATIONS)?;
-	Ok(AttributeType::RuntimeVisibleAnnotations(
-		RuntimeVisibleAnnotations {
-			annotations: read_attribute_runtime_annotations(reader, constant_pool)?,
-		},
-	))
+	Ok(AttributeType::AnnotationDefault(AnnotationDefault {
+		default_value: ElementValue::parse(reader, constant_pool)?,
+	}))
 }
 
 /// Read `RuntimeVisibleAnnotations` attribute
