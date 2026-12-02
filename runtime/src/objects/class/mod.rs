@@ -116,9 +116,11 @@ pub struct InnerClassInfo {
 	pub inner_class_access_flags: u2,
 }
 
+// TODO: Make more fields private
 pub struct ClassDescriptor {
 	/// Runtime visible annotations
 	annotations: Option<Box<[u1]>>,
+	permitted_subclasses: Option<Box<[u2]>>,
 	pub source_file_index: Option<u2>,
 	pub constant_pool: ConstantPool,
 	pub enclosing_method: Option<EnclosingMethodInfo>,
@@ -127,6 +129,13 @@ pub struct ClassDescriptor {
 }
 
 impl ClassDescriptor {
+	/// The permitted subclasses (only applicable for `sealed` classes)
+	///
+	/// This only stores the constant pool indices, the classes are resolved on demand
+	pub fn permitted_subclasses(&self) -> Option<&[u2]> {
+		self.permitted_subclasses.as_deref()
+	}
+
 	pub fn inner_classes(&self) -> Option<&[InnerClassInfo]> {
 		self.inner_classes.as_deref()
 	}
@@ -922,19 +931,12 @@ impl Class {
 		//
 		// The `ClassDescriptor` holds a `ConstantPool`, which holds a reference to the `Class`.
 		let class_instance = ClassDescriptor {
-			annotations: {
-                let annotations = parsed_file
-                    .runtime_visible_annotations()
-                    .map(RuntimeVisibleAnnotations::as_bytes)
-                    .flatten()
-                    .collect::<Box<[u1]>>();
-
-                if annotations.is_empty() {
-                    None
-                } else {
-                    Some(annotations)
-                }
-            },
+			annotations: parsed_file
+				.runtime_visible_annotations()
+				.map(RuntimeVisibleAnnotations::as_bytes),
+			permitted_subclasses: parsed_file
+				.permitted_subclasses()
+				.map(|classes| classes.collect()),
 			source_file_index,
 			constant_pool: ConstantPool::new(class_ptr, parsed_file.constant_pool),
 			inner_classes,

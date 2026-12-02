@@ -177,12 +177,17 @@ impl ClassFile {
 	}
 
 	/// All the runtime visible annotations of the class
-	pub fn runtime_visible_annotations<'a>(
-		&'a self,
-	) -> impl Iterator<Item = &'a RuntimeVisibleAnnotations> + 'a {
+	pub fn runtime_visible_annotations(&self) -> Option<&RuntimeVisibleAnnotations> {
 		self.attributes
 			.iter()
-			.map(Attribute::runtime_visible_annotations)
-			.flatten()
+			.find_map(Attribute::runtime_visible_annotations)
+	}
+
+	/// The permitted subclasses for `sealed` classes
+	pub fn permitted_subclasses<'a>(&'a self) -> Option<impl ExactSizeIterator<Item = u2> + 'a> {
+		self.attributes.iter().find_map(|attr| {
+			attr.permitted_subclasses()
+				.map(|permitted_classes| permitted_classes.classes.iter().copied())
+		})
 	}
 }

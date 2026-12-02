@@ -4,6 +4,7 @@ use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::native::jvm::strings::StringInterner;
 use crate::objects::class::ClassPtr;
+use crate::objects::constant_pool::cp_types;
 use crate::objects::instance::array::{Array, ObjectArrayInstance, ObjectArrayInstanceRef};
 use crate::objects::instance::class::ClassInstanceRef;
 use crate::objects::instance::mirror::MirrorInstanceRef;
@@ -822,8 +823,51 @@ pub extern "C" fn JVM_GetNestMembers(_env: JniEnv, _current: JClass) -> JObjectA
 }
 
 #[jni_call]
-pub extern "C" fn JVM_GetPermittedSubclasses(_env: JniEnv, _current: JClass) -> JObjectArray {
-	todo!()
+pub extern "C" fn JVM_GetPermittedSubclasses(env: JniEnv, current: JClass) -> JObjectArray {
+	let thread = unsafe { env.thread() };
+
+	let Some(current) = (unsafe { current.to_reference() }) else {
+		throw_with_ret!(JObjectArray::null(), thread, NullPointerException);
+	};
+
+	let current_class = current.extract_target_class();
+	let descriptor = current_class.unwrap_class_instance();
+
+	let Some(permitted_subclasses) = descriptor.permitted_subclasses() else {
+		// Not a `sealed` class
+		return JObjectArray::null();
+	};
+
+	let mut classes = handle_exception!(
+		JObjectArray::null(),
+		thread,
+		ObjectArrayInstance::new(
+			permitted_subclasses.len() as jint,
+			globals::classes::java_lang_Class()
+		)
+	);
+
+	let mut index = 0;
+	for class in permitted_subclasses.iter().copied() {
+		let resolved = match descriptor.constant_pool.get::<cp_types::Class>(class) {
+			Throws::Ok(class) => class,
+			Throws::Exception(_) => {
+				// From `Class#getPermittedSubclasses`:
+				//
+				// "If a `Class` object cannot be obtained, it is silently ignored, and not included in the result array"
+				continue;
+			},
+		};
+
+		// SAFETY: verified to be the correct size
+		unsafe {
+			classes.store_unchecked(index, Reference::mirror(resolved.mirror()));
+		}
+
+		index += 1;
+	}
+
+	thread.jni_refs().allocate_wrapped(classes)
 }
 
 #[jni_call(no_strict_types)]
