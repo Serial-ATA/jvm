@@ -558,8 +558,20 @@ pub extern "C" fn JVM_GetClassSignature(_env: JniEnv, _class: JClass) -> JString
 }
 
 #[jni_call]
-pub extern "C" fn JVM_GetClassAnnotations(_env: JniEnv, _class: JClass) -> JByteArray {
-	todo!()
+pub extern "C" fn JVM_GetClassAnnotations(env: JniEnv, class: JClass) -> JByteArray {
+	let thread = unsafe { env.thread() };
+
+	let this = unsafe { class.to_reference() }.expect("invalid class reference");
+	let Some(mirror) = handle_exception!(JByteArray::null(), thread, ensure_class_mirror(this))
+	else {
+		return JByteArray::null();
+	};
+
+	let Some(array) = mirror.target_class().annotations_array() else {
+		return JByteArray::null();
+	};
+
+	thread.jni_refs().allocate_array_wrapped(array)
 }
 
 #[jni_call]

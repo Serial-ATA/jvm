@@ -90,6 +90,11 @@ impl TypeCode {
 pub struct PrimitiveArrayInstanceRef(*mut PrimitiveArrayInstance);
 
 impl PrimitiveArrayInstanceRef {
+    /// The type of the array
+    pub fn type_code(&self) -> TypeCode {
+        self.ty
+    }
+
 	pub fn as_slice<T: PrimitiveType>(&self) -> &[T] {
 		assert_eq!(T::TYPE_CODE, self.ty);
 

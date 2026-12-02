@@ -1,6 +1,8 @@
 use crate::objects::class::ClassPtr;
 use crate::objects::field::Field;
-use crate::objects::instance::array::ObjectArrayInstanceRef;
+use crate::objects::instance::array::{
+	ObjectArrayInstanceRef, PrimitiveArrayInstanceRef, PrimitiveType,
+};
 use crate::objects::instance::mirror::MirrorInstanceRef;
 use crate::objects::method::Method;
 use crate::objects::reference::Reference;
@@ -17,9 +19,11 @@ use ::jni::objects::{
 	JIntArray, JLongArray, JMethodId, JObject, JObjectArray, JShortArray, JString, JThrowable,
 	JWeak,
 };
-use ::jni::sys::{JNI_ERR, JNI_OK, JNIEnv, jfieldID, jint, jmethodID, jobject};
+use ::jni::sys::{
+	JNI_ERR, JNI_OK, JNIEnv, jarray, jboolean, jbyte, jchar, jclass, jdouble, jfieldID, jfloat,
+	jint, jlong, jmethodID, jobject, jobjectArray, jshort,
+};
 use common::sync::ForceSendSync;
-use jni::sys::{jclass, jobjectArray};
 
 /// Types that can be converted into JNI objects
 pub trait JniObjectType {
@@ -131,6 +135,28 @@ impl JniObjectType for ObjectArrayInstanceRef {
 	}
 }
 
+impl JniObjectType for PrimitiveArrayInstanceRef {
+	type JniTarget = jarray;
+	type JniSafeWrapper = JArray;
+
+	fn ptr(self) -> Option<NonNull<()>> {
+		<Reference as JniObjectType>::ptr(Reference::array(self))
+	}
+
+	fn from_ptr(ptr: *mut *mut ()) -> Self::JniTarget {
+		ptr as Self::JniTarget
+	}
+
+	fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
+		debug_assert!(!raw.is_null());
+		unsafe { JArray::from_raw(raw) }
+	}
+
+	fn null() -> Self::JniTarget {
+		std::ptr::null_mut() as Self::JniTarget
+	}
+}
+
 impl JniObjectType for &'static Field {
 	type JniTarget = jfieldID;
 	type JniSafeWrapper = JFieldId;
@@ -176,6 +202,42 @@ impl JniObjectType for &'static Method {
 		unreachable!("null method pointers should never exist")
 	}
 }
+
+/// Primitive array type info
+///
+/// Primitive arrays function the same allocation-wise, but [`JniObjectStorage::allocate_array_wrapped()`] will
+/// do an extra component type verification beforehand.
+pub trait JniArrayType {
+	type Element: PrimitiveType;
+
+	unsafe fn from_raw(raw: jarray) -> Self;
+}
+
+macro_rules! jni_array_types {
+	($($ty:ty => $elem:ty),* $(,)?) => {
+		$(
+			impl JniArrayType for $ty {
+				type Element = $elem;
+
+				unsafe fn from_raw(raw: jarray) -> Self {
+					debug_assert!(!raw.is_null());
+					unsafe { <$ty>::from_raw(raw) }
+				}
+			}
+		)*
+	};
+}
+
+jni_array_types!(
+	JBooleanArray => jboolean,
+	JCharArray => jchar,
+	JFloatArray => jfloat,
+	JDoubleArray => jdouble,
+	JByteArray => jbyte,
+	JShortArray => jshort,
+	JIntArray => jint,
+	JLongArray => jlong,
+);
 
 /// The type of JNI object reference
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ConstParamTy)]
@@ -301,6 +363,16 @@ impl<const REFERENCE_TYPE: ObjectReferenceType> JniObjectStorage<REFERENCE_TYPE>
 	{
 		let raw = self.allocate(target);
 		T::wrap(raw)
+	}
+
+	/// Same as [`Self::allocate_wrapped()`], but for array types
+	pub fn allocate_array_wrapped<T>(&self, target: PrimitiveArrayInstanceRef) -> T
+	where
+		T: JniArrayType,
+	{
+		debug_assert_eq!(T::Element::TYPE_CODE, target.type_code());
+		let raw = self.allocate(target);
+		unsafe { T::from_raw(raw) }
 	}
 
 	fn deallocate(&self, obj: jobject) {

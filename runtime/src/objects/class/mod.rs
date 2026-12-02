@@ -14,6 +14,7 @@ use crate::classpath::loader::ClassLoader;
 use crate::error::RuntimeError;
 use crate::modules::{Module, Package};
 use crate::objects::constant_pool::cp_types;
+use crate::objects::instance::array::{PrimitiveArrayInstance, PrimitiveArrayInstanceRef};
 use crate::objects::instance::mirror::MirrorInstanceRef;
 use crate::symbols::Symbol;
 use crate::thread::JavaThread;
@@ -25,12 +26,15 @@ use std::fmt::{Debug, Formatter};
 use std::mem::MaybeUninit;
 use std::sync::Arc;
 
+use byte_slice_cast::AsSliceOf;
 use classfile::accessflags::ClassAccessFlags;
+use classfile::attribute::RuntimeVisibleAnnotations;
 use classfile::attribute::resolved::ResolvedBootstrapMethod;
 use classfile::constant_pool::types::raw as raw_types;
 use classfile::{ClassFile, FieldType, MethodInfo};
 use common::box_slice;
 use common::int_types::{u1, u2};
+use jni::sys::jbyte;
 
 /// A cache for miscellaneous fields
 #[derive(Default, Debug)]
@@ -113,6 +117,8 @@ pub struct InnerClassInfo {
 }
 
 pub struct ClassDescriptor {
+	/// Runtime visible annotations
+	annotations: Option<Box<[u1]>>,
 	pub source_file_index: Option<u2>,
 	pub constant_pool: ConstantPool,
 	pub enclosing_method: Option<EnclosingMethodInfo>,
@@ -559,6 +565,14 @@ impl Class {
 		)
 	}
 
+	/// The raw bytes of the Class' runtime visible annotations, if any
+	pub fn annotations_array(&self) -> Option<PrimitiveArrayInstanceRef> {
+		self.unwrap_class_instance()
+			.annotations
+			.as_deref()
+			.map(|attr| PrimitiveArrayInstance::new(attr.as_slice_of::<jbyte>().unwrap()))
+	}
+
 	pub(self) fn initialization_lock(&self) -> Arc<InitializationLock> {
 		Arc::clone(&self.init_lock)
 	}
@@ -908,6 +922,19 @@ impl Class {
 		//
 		// The `ClassDescriptor` holds a `ConstantPool`, which holds a reference to the `Class`.
 		let class_instance = ClassDescriptor {
+			annotations: {
+                let annotations = parsed_file
+                    .runtime_visible_annotations()
+                    .map(RuntimeVisibleAnnotations::as_bytes)
+                    .flatten()
+                    .collect::<Box<[u1]>>();
+
+                if annotations.is_empty() {
+                    None
+                } else {
+                    Some(annotations)
+                }
+            },
 			source_file_index,
 			constant_pool: ConstantPool::new(class_ptr, parsed_file.constant_pool),
 			inner_classes,

@@ -2,7 +2,7 @@ use crate::accessflags::ClassAccessFlags;
 use crate::attribute::resolved::{
 	ResolvedBootstrapMethod, ResolvedEnclosingMethod, ResolvedInnerClass,
 };
-use crate::attribute::{Attribute, AttributeType, SourceFile};
+use crate::attribute::{Attribute, AttributeType, RuntimeVisibleAnnotations, SourceFile};
 use crate::constant_pool::types::{ClassNameEntry, ConstantPoolEntryError, raw as raw_types};
 use crate::constant_pool::{self, ConstantPool};
 use crate::fieldinfo::FieldInfo;
@@ -34,6 +34,11 @@ impl ClassFile {
 		crate::parse::parse_class(reader)
 	}
 
+	/// The name of the superclass, if any
+	///
+	/// # Errors
+	///
+	/// See [`ConstantPool::get()`]
 	pub fn super_class(
 		&self,
 	) -> std::result::Result<Option<Cow<'_, [u1]>>, ConstantPoolEntryError> {
@@ -57,6 +62,7 @@ impl ClassFile {
 		Ok(super_class.map(|class| class.name))
 	}
 
+	/// The names of all the superinterfaces of this class
 	pub fn super_interfaces(
 		&self,
 	) -> impl Iterator<Item = std::result::Result<Cow<'_, [u1]>, ConstantPoolEntryError>> {
@@ -168,5 +174,15 @@ impl ClassFile {
 		}
 
 		None
+	}
+
+	/// All the runtime visible annotations of the class
+	pub fn runtime_visible_annotations<'a>(
+		&'a self,
+	) -> impl Iterator<Item = &'a RuntimeVisibleAnnotations> + 'a {
+		self.attributes
+			.iter()
+			.map(Attribute::runtime_visible_annotations)
+			.flatten()
 	}
 }
