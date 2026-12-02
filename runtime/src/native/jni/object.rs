@@ -37,9 +37,9 @@ pub unsafe extern "C" fn NewObject(
 	env: *mut JNIEnv,
 	clazz: jclass,
 	methodID: jmethodID,
-	_: ...
+	args: ...
 ) -> jobject {
-	unimplemented!("jni::NewObject");
+	unsafe { NewObjectV(env, clazz, methodID, args) }
 }
 
 #[unsafe(no_mangle)]
