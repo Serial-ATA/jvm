@@ -7,6 +7,7 @@ use crate::objects::reference::Reference;
 use crate::thread::exceptions::{Throws, throw};
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::{LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -43,9 +44,25 @@ pub extern "C" fn JVM_NanoTime(_env: JniEnv, _unused: JClass) -> jlong {
 pub extern "C" fn JVM_GetNanoTimeAdjustment(
 	_env: JniEnv,
 	_unused: JClass,
-	_offset_secs: jlong,
+	offset_secs: jlong,
 ) -> jlong {
-	todo!()
+	const VALID_OFFSET_RANGE: Range<jlong> = -2_i64.pow(32)..2_i64.pow(32);
+	const NANO_SCALE: jlong = 1000000000;
+
+	let Ok(time) = SystemTime::now().duration_since(UNIX_EPOCH) else {
+		return -1;
+	};
+
+	// From `VM#getNanoTimeAdjustment`:
+	//
+	// > The offset should be recent enough - so that `offsetInSeconds` is within `+/- 2^32` seconds
+	// > of the current UTC time. If the offset is too far off, `-1` will be returned.
+	let diff = (time.as_secs() as jlong).saturating_sub(offset_secs);
+	if !VALID_OFFSET_RANGE.contains(&diff) {
+		return -1;
+	}
+
+	(diff * NANO_SCALE) + time.subsec_nanos() as jlong
 }
 
 #[jni_call]
