@@ -37,6 +37,12 @@ macro_rules! java_call {
         $thread:expr,
         $method:expr $(,)?
     ) => {{
-        $thread.invoke_method_scoped($method)
+        let ret = $thread.invoke_method_scoped($method);
+
+        if $thread.has_pending_exception() {
+            crate::thread::exceptions::Throws::PENDING_EXCEPTION
+        } else {
+            crate::thread::exceptions::Throws::Ok(ret)
+        }
 	}};
 }

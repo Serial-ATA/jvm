@@ -184,7 +184,7 @@ impl ClassFile {
 	}
 
 	/// The permitted subclasses for `sealed` classes
-	pub fn permitted_subclasses<'a>(&'a self) -> Option<impl ExactSizeIterator<Item = u2> + 'a> {
+	pub fn permitted_subclasses(&self) -> Option<impl ExactSizeIterator<Item = u2>> {
 		self.attributes.iter().find_map(|attr| {
 			attr.permitted_subclasses()
 				.map(|permitted_classes| permitted_classes.classes.iter().copied())

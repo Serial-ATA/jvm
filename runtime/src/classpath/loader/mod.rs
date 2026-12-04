@@ -399,11 +399,7 @@ impl ClassLoader {
 			load_class_method,
 			Operand::Reference(self.obj()),
 			Operand::Reference(Reference::class(external_name_string))
-		);
-
-		if JavaThread::current().has_pending_exception() {
-			return Throws::PENDING_EXCEPTION;
-		}
+		)?;
 
 		let Some(Operand::Reference(ret)) = ret else {
 			throw!(@DEFER InternalError, "Unexpected return value from Classloader#loadClass");

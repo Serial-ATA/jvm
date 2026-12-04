@@ -224,11 +224,16 @@ fn attach_current_thread_impl(
 		return JNI_ERR;
 	};
 
-	thread.attach_thread_obj(
-		name.as_deref(),
-		group.unwrap_or_else(crate::globals::threads::main_thread_group),
-		daemon,
-	);
+	if thread
+		.attach_thread_obj(
+			name.as_deref(),
+			group.unwrap_or_else(crate::globals::threads::main_thread_group),
+			daemon,
+		)
+		.threw_exception()
+	{
+		return JNI_ERR;
+	}
 
 	JavaThread::set_current_thread(thread);
 	unsafe {

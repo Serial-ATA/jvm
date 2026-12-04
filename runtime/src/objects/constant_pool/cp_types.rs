@@ -387,11 +387,7 @@ impl EntryType for InvokeDynamic {
 			Operand::Reference(type_arg),
 			Operand::Reference(Reference::object_array(static_args_obj)),
 			Operand::Reference(Reference::object_array(appendix)),
-		);
-
-		if thread.has_pending_exception() {
-			return Throws::PENDING_EXCEPTION;
-		}
+		)?;
 
 		let member_name = result
 			.expect("method should return something")
@@ -518,11 +514,7 @@ impl EntryType for MethodHandle {
 			Operand::Reference(Reference::mirror(callee_class.mirror())),
 			Operand::Reference(Reference::class(StringInterner::intern(name))),
 			Operand::Reference(ty_arg),
-		);
-
-		if thread.has_pending_exception() {
-			return Throws::PENDING_EXCEPTION;
-		}
+		)?;
 
 		let method_handle = result
 			.expect("method should return something")

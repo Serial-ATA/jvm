@@ -28,7 +28,8 @@ impl<T> Throws<T> {
 		message: None,
 	});
 
-	pub fn threw(&self) -> bool {
+	/// Whether an exception was thrown
+	pub fn threw_exception(&self) -> bool {
 		matches!(self, Throws::Exception(_))
 	}
 
@@ -38,6 +39,16 @@ impl<T> Throws<T> {
 	{
 		match self {
 			Throws::Ok(x) => Throws::Ok(f(x)),
+			Throws::Exception(e) => Throws::Exception(e),
+		}
+	}
+
+	pub fn and_then<U, F>(self, op: F) -> Throws<U>
+	where
+		F: FnOnce(T) -> Throws<U>,
+	{
+		match self {
+			Throws::Ok(t) => op(t),
 			Throws::Exception(e) => Throws::Exception(e),
 		}
 	}
@@ -294,7 +305,7 @@ impl Exception {
 	/// # Panics
 	///
 	/// This will panic if used on a [`ExceptionKind::PendingException`]
-	pub fn into_obj(self, thread: &'static JavaThread) -> Reference {
+	pub fn into_obj(self, thread: &'static JavaThread) -> Throws<Reference> {
 		let this = Reference::class(ClassInstance::new(
 			self.kind.class().expect("class should be loaded"),
 		));
@@ -316,7 +327,7 @@ impl Exception {
 					init_method,
 					Operand::Reference(this),
 					Operand::Reference(Reference::class(string_object))
-				);
+				)?;
 			},
 			None => {
 				let init_method = crate::globals::classes::java_lang_Throwable()
@@ -328,11 +339,11 @@ impl Exception {
 					)
 					.expect("method should exist");
 
-				java_call!(thread, init_method, Operand::Reference(this));
+				java_call!(thread, init_method, Operand::Reference(this))?;
 			},
 		}
 
-		this
+		Throws::Ok(this)
 	}
 
 	pub fn throw(self, thread: &'static JavaThread) {
@@ -342,8 +353,10 @@ impl Exception {
 			return;
 		}
 
-		let this = self.into_obj(thread);
-		thread.set_pending_exception(this);
+		match self.into_obj(thread) {
+			Throws::Ok(this) => thread.set_pending_exception(this),
+			Throws::Exception(e) => e.throw(thread),
+		}
 	}
 }
 

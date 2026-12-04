@@ -106,10 +106,9 @@ fn do_invoke(
 		}
 	}
 
-	let ret = java_call!(thread, target_method);
-	if thread.has_pending_exception() {
+	let Throws::Ok(ret) = java_call!(thread, target_method) else {
 		return JObject::null();
-	}
+	};
 
 	match ret {
 		Some(r) => match r.into_box(&target_method.descriptor.return_type, thread) {

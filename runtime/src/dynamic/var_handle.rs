@@ -45,7 +45,7 @@ pub fn resolve_target(
 		name_str,
 		Operand::Reference(method_ty),
 		appendix
-	)
+	)?
 	.expect("should produce a result")
 	.expect_reference();
 

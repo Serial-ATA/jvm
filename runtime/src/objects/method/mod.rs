@@ -505,11 +505,7 @@ impl Method {
 			find_method_handle_type_method,
 			Operand::Reference(Reference::mirror(return_type)),
 			Operand::Reference(Reference::object_array(parameters))
-		);
-
-		if thread.has_pending_exception() {
-			return Throws::PENDING_EXCEPTION;
-		}
+		)?;
 
 		let method_type = result
 			.expect("method should return something")

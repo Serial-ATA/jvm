@@ -227,18 +227,16 @@ fn lookup_style(
 	let entry_name = StringInterner::intern(&*jni_name);
 	let java_name = StringInterner::intern(method.name);
 
-	let address = java_call!(
+	let Throws::Ok(address) = java_call!(
 		thread,
 		findNative_method,
 		Operand::Reference(loader),
 		Operand::Reference(Reference::mirror(clazz)),
 		Operand::Reference(Reference::class(entry_name)),
 		Operand::Reference(Reference::class(java_name)),
-	);
-
-	if thread.has_pending_exception() {
+	) else {
 		return None;
-	}
+	};
 
 	let address = address
 		.expect("method should return something")

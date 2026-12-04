@@ -72,29 +72,28 @@ pub unsafe extern "system" fn ThrowNew(
 			.resolve_method(sym!(object_initializer_name), sym!(String_void_signature));
 	}
 
-	match constructor {
-		Throws::Ok(constructor) => match message {
-			Some(message) => {
-				let string = StringInterner::intern(message);
-				java_call!(
-					thread,
-					constructor,
-					Operand::Reference(Reference::class(exception_obj)),
-					Operand::Reference(Reference::class(string))
-				);
-			},
-			None => {
-				java_call!(
-					thread,
-					constructor,
-					Operand::Reference(Reference::class(exception_obj))
-				);
-			},
+	let result = constructor.and_then(|constructor| match message {
+		Some(message) => {
+			let string = StringInterner::intern(message);
+			java_call!(
+				thread,
+				constructor,
+				Operand::Reference(Reference::class(exception_obj)),
+				Operand::Reference(Reference::class(string))
+			)
 		},
-		Throws::Exception(e) => {
-			e.throw(thread);
-			return JNI_ERR;
+		None => {
+			java_call!(
+				thread,
+				constructor,
+				Operand::Reference(Reference::class(exception_obj))
+			)
 		},
+	});
+
+	if let Throws::Exception(e) = result {
+		e.throw(thread);
+		return JNI_ERR;
 	}
 
 	thread.set_pending_exception(Reference::class(exception_obj));
@@ -124,7 +123,9 @@ pub extern "system" fn ExceptionDescribe(env: *mut JNIEnv) {
 	};
 
 	eprint!("Exception in thread \"{}\" ", thread.name());
-	classes::java::lang::Throwable::print_stack_trace(exception, thread);
+
+	// Just ignore any exceptions here (what could we do anyway?)
+	let _ = classes::java::lang::Throwable::print_stack_trace(exception, thread);
 
 	// Mirroring the behavior of Hotspot, which discards any exceptions thrown in printStackTrace
 	let _ = thread.take_pending_exception();

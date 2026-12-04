@@ -7,6 +7,7 @@ use crate::objects::instance::object::Object;
 use crate::objects::reference::Reference;
 use crate::symbols::sym;
 use crate::thread::JavaThread;
+use crate::thread::exceptions::Throws;
 
 use classfile::FieldType;
 use classfile::accessflags::MethodAccessFlags;
@@ -79,7 +80,7 @@ pub fn print(this: ClassInstanceRef) {
 	}
 }
 
-pub fn print_stack_trace(this: Reference, thread: &'static JavaThread) {
+pub fn print_stack_trace(this: Reference, thread: &'static JavaThread) -> Throws<()> {
 	assert!(this.is_instance_of(crate::globals::classes::java_lang_Throwable()));
 
 	let exception_class = this.extract_instance_class();
@@ -92,7 +93,7 @@ pub fn print_stack_trace(this: Reference, thread: &'static JavaThread) {
 		)
 		.expect("java/lang/Throwable#printStackTrace should exist");
 
-	java_call!(thread, print_stack_trace, Operand::Reference(this));
+	java_call!(thread, print_stack_trace, Operand::Reference(this)).map(|_| ())
 }
 
 /// Manual implementation of `java.lang.Throwable#printStackTrace` that doesn't rely on `java.lang.System`
@@ -152,7 +153,7 @@ pub fn print_stack_trace_without_java_system(this: Reference, thread: &'static J
 		)
 		.expect("java.lang.Throwable#getCause should exist");
 
-	let Some(cause) = java_call!(thread, get_cause, Operand::Reference(this)) else {
+	let Throws::Ok(Some(cause)) = java_call!(thread, get_cause, Operand::Reference(this)) else {
 		// We ignore any exceptions while handling exceptions
 		thread.discard_pending_exception();
 		return;

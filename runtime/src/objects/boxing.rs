@@ -21,7 +21,7 @@ where
 	fn into_box(self, thread: &'static JavaThread) -> Throws<Reference> {
 		let value_of_method =
 			Self::class().resolve_method(sym!(valueOf_name), Self::VALUE_OF_SIGNATURE)?;
-		let result = java_call!(thread, value_of_method, self);
+		let result = java_call!(thread, value_of_method, self)?;
 		Throws::Ok(result.expect("method should return").expect_reference())
 	}
 }

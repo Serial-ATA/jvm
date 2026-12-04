@@ -228,7 +228,7 @@ impl JavaThread {
 				.resolve_method_step_two(sym!(run_name), sym!(void_method_signature))
 				.unwrap();
 
-			java_call!(self, run_method, Operand::Reference(obj));
+			let _ = java_call!(self, run_method, Operand::Reference(obj));
 		});
 		unsafe {
 			*os_thread_ptr = Some(handle);
@@ -243,7 +243,7 @@ impl JavaThread {
 		name: Option<&str>,
 		thread_group: Reference,
 		daemon: bool,
-	) {
+	) -> Throws<()> {
 		let thread_class = crate::globals::classes::java_lang_Thread();
 		let thread_instance = Reference::class(ClassInstance::new(thread_class));
 
@@ -273,7 +273,7 @@ impl JavaThread {
 				Operand::Reference(thread_instance),
 				Operand::Reference(thread_group),
 				Operand::Reference(Reference::class(name_obj)),
-			);
+			)?;
 		} else {
 			let init_method = thread_class
 				.vtable()
@@ -290,7 +290,7 @@ impl JavaThread {
 				Operand::Reference(thread_instance),
 				Operand::Reference(thread_group),
 				Operand::Reference(Reference::null())
-			);
+			)?;
 		}
 
 		if daemon {
@@ -302,6 +302,8 @@ impl JavaThread {
 			holder.extract_class(),
 			ThreadStatus::Runnable,
 		);
+
+		Throws::Ok(())
 	}
 
 	pub fn set_obj(&self, obj: Reference) {
@@ -697,14 +699,12 @@ impl JavaThread {
 				)
 				.expect("dispatchUncaughtException method should exist");
 
-			java_call!(
+			if let Throws::Exception(_) = java_call!(
 				self,
 				dispatch_uncaught_exception_method,
 				Operand::Reference(obj),
 				Operand::Reference(exception)
-			);
-
-			if self.has_pending_exception() {
+			) {
 				let exception = self.take_pending_exception().unwrap();
 				eprintln!(
 					"Exception: {} thrown from the UncaughtExceptionHandler in thread \"{}\"",

@@ -560,33 +560,36 @@ impl Class {
 		// 8. Next, determine whether assertions are enabled for C by querying its defining loader.
 
 		// 9. Next, execute the class or interface initialization method of C.
-		if Self::clinit(self, thread) {
-			// 10. If the execution of the class or interface initialization method completes normally,
-			//     then acquire LC, label the Class object for C as fully initialized, notify all waiting threads,
-			//     release LC, and complete this procedure normally.
-			let guard = init.lock();
-			guard.set_initialization_state(ClassInitializationState::Init);
-			init.notify_all();
+		match Self::clinit(self, thread) {
+			ret @ Throws::Ok(()) => {
+				// 10. If the execution of the class or interface initialization method completes normally,
+				//     then acquire LC, label the Class object for C as fully initialized, notify all waiting threads,
+				//     release LC, and complete this procedure normally.
+				let guard = init.lock();
+				guard.set_initialization_state(ClassInitializationState::Init);
+				init.notify_all();
 
-			info!(TARGETS: (Class, Init), "Finished initialization of class `{}`", self.name());
-			return Throws::Ok(());
+				info!(TARGETS: (Class, Init), "Finished initialization of class `{}`", self.name());
+				ret
+			},
+			ret @ Throws::Exception(_) => {
+				// 11. Otherwise, the class or interface initialization method must have completed abruptly by throwing some exception E.
+
+				// 12. Acquire LC, label the Class object for C as erroneous, notify all waiting threads, release LC, and complete this
+				//     procedure abruptly with reason E or its replacement as determined in the previous step.
+				let guard = init.lock();
+				guard.set_initialization_state(ClassInitializationState::Failed);
+				init.notify_all();
+
+				ret
+			},
 		}
-
-		// 11. Otherwise, the class or interface initialization method must have completed abruptly by throwing some exception E.
-
-		// 12. Acquire LC, label the Class object for C as erroneous, notify all waiting threads, release LC, and complete this
-		//     procedure abruptly with reason E or its replacement as determined in the previous step.
-		let guard = init.lock();
-		guard.set_initialization_state(ClassInitializationState::Failed);
-		init.notify_all();
-
-		Throws::PENDING_EXCEPTION
 	}
 
 	// Class initialization method
 	// https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-2.html#jvms-2.9.2
     #[rustfmt::skip]
-	fn clinit(&self, thread: &'static JavaThread) -> bool {
+	fn clinit(&self, thread: &'static JavaThread) -> Throws<()> {
 		// A class or interface has at most one class or interface initialization method and is initialized
 		// by the Java Virtual Machine invoking that method (§5.5).
 
@@ -599,10 +602,10 @@ impl Class {
 		);
 
 		if let Some(method) = method {
-			java_call!(thread, method);
+			java_call!(thread, method)?;
 		}
 
-		!thread.has_pending_exception()
+        Throws::Ok(())
 	}
 
 	/// Finds an implementation of a method via [method selection]

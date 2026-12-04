@@ -2,7 +2,7 @@ use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::objects::instance::array::Array;
 use crate::symbols::sym;
-use crate::thread::exceptions::{handle_exception, throw_with_ret};
+use crate::thread::exceptions::{Throws, handle_exception, throw_with_ret};
 use crate::{classes, globals, java_call};
 
 use std::mem::DropGuard;
@@ -156,7 +156,7 @@ pub extern "C" fn JVM_CallStackWalk(
 	}
 
 	let total_frames = end_index - start_index;
-	let Some(ret) = java_call!(
+	let Throws::Ok(Some(ret)) = java_call!(
 		thread,
 		do_stack_walk,
 		Operand::Reference(stack_stream),

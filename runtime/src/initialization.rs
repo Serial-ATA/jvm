@@ -116,9 +116,7 @@ pub(crate) fn initialize_thread(
 		return Err(InitializationError::EarlyExceptionThrown(exception));
 	}
 
-	if !create_thread_object(thread) {
-		return Err(InitializationError::Other(JniError::ExceptionThrown));
-	}
+	create_thread_object(thread).map_err(InitializationError::Other)?;
 
 	// SAFETY: Preconditions filled in `init_field_offsets` && `initialize_global_classes`
 	unsafe {
@@ -360,7 +358,7 @@ fn initialize_global_classes(thread: &'static JavaThread) -> Throws<()> {
 	Throws::Ok(())
 }
 
-fn create_thread_object(thread: &'static JavaThread) -> bool {
+fn create_thread_object(thread: &'static JavaThread) -> Result<(), JniError> {
 	let thread_group_class = crate::globals::classes::java_lang_ThreadGroup();
 
 	// Top-level system group
@@ -373,11 +371,15 @@ fn create_thread_object(thread: &'static JavaThread) -> bool {
 			MethodAccessFlags::NONE,
 		)
 		.expect("java.lang.ThreadGroup should have an initializer");
-	java_call!(
+	let init = java_call!(
 		thread,
 		system_init_method,
 		Operand::Reference(system_thread_group_instance)
 	);
+
+	if init.threw_exception() {
+		return Err(JniError::ExceptionThrown);
+	}
 
 	// `main` group
 	let main_thread_group_instance = Reference::class(ClassInstance::new(thread_group_class));
@@ -390,7 +392,7 @@ fn create_thread_object(thread: &'static JavaThread) -> bool {
 		)
 		.expect("java.lang.ThreadGroup should have an initializer");
 	let name = StringInterner::intern("main");
-	java_call!(
+	let init = java_call!(
 		thread,
 		init_method,
 		Operand::Reference(main_thread_group_instance),
@@ -398,15 +400,19 @@ fn create_thread_object(thread: &'static JavaThread) -> bool {
 		Operand::Reference(Reference::class(name)),
 	);
 
-	if thread.has_pending_exception() {
-		return false;
+	if init.threw_exception() {
+		return Err(JniError::ExceptionThrown);
 	}
 
 	crate::globals::threads::set_system_thread_group(system_thread_group_instance);
 	crate::globals::threads::set_main_thread_group(main_thread_group_instance);
 
-	thread.attach_thread_obj(Some("main"), main_thread_group_instance, false);
-	true
+	let result = thread.attach_thread_obj(Some("main"), main_thread_group_instance, false);
+	if result.threw_exception() {
+		return Err(JniError::ExceptionThrown);
+	}
+
+	Ok(())
 }
 
 /// Call `java.lang.System#initPhase1`
@@ -429,9 +435,7 @@ fn init_phase_1(thread: &'static JavaThread) -> Result<(), JniError> {
 		},
 	}
 
-	java_call!(thread, init_phase_1);
-
-	if thread.has_pending_exception() {
+	if java_call!(thread, init_phase_1).threw_exception() {
 		return Err(JniError::ExceptionThrown);
 	}
 
@@ -458,16 +462,14 @@ fn init_phase_2(thread: &'static JavaThread) -> Result<(), JniError> {
 		},
 	}
 
-	let result = java_call!(
+	let Throws::Ok(result) = java_call!(
 		thread,
 		init_phase_2,
 		jint::from(display_vm_output_to_stderr),
 		jint::from(print_stacktrace_on_exception)
-	);
-
-	if thread.has_pending_exception() {
+	) else {
 		return Err(JniError::ExceptionThrown);
-	}
+	};
 
 	let ret = result.unwrap().expect_int();
 	if ret != JNI_OK {
@@ -496,9 +498,7 @@ fn init_phase_3(thread: &'static JavaThread) -> Result<(), JniError> {
 		},
 	}
 
-	java_call!(thread, init_phase_3);
-
-	if thread.has_pending_exception() {
+	if java_call!(thread, init_phase_3).threw_exception() {
 		return Err(JniError::ExceptionThrown);
 	}
 
