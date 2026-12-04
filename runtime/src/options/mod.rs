@@ -92,7 +92,7 @@ static RAW_VM_ARGS: OnceLock<Box<[String]>> = OnceLock::new();
 
 /// The raw arguments passed the VM during initialization
 pub fn raw_vm_args() -> &'static [String] {
-	&*RAW_VM_ARGS.get().expect("should be initialized")
+	RAW_VM_ARGS.get().expect("should be initialized")
 }
 
 impl JvmOptions {

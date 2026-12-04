@@ -94,7 +94,7 @@ impl Reference {
 
 	#[inline]
 	pub fn class(instance: ClassInstanceRef) -> Self {
-		let raw = unsafe { instance.raw() };
+		let raw = instance.raw();
 		Self((raw as usize | ReferenceType::Class as usize) as *mut ())
 	}
 
@@ -105,7 +105,7 @@ impl Reference {
 
 	#[inline]
 	pub fn mirror(instance: MirrorInstanceRef) -> Self {
-		let raw = unsafe { instance.raw() };
+		let raw = instance.raw();
 		Self((raw as usize | ReferenceType::Mirror as usize) as *mut ())
 	}
 
@@ -116,7 +116,7 @@ impl Reference {
 
 	#[inline]
 	pub fn array(instance: PrimitiveArrayInstanceRef) -> Self {
-		let raw = unsafe { instance.raw() };
+		let raw = instance.raw();
 		Self((raw as usize | ReferenceType::PrimitiveArray as usize) as *mut ())
 	}
 
@@ -127,7 +127,7 @@ impl Reference {
 
 	#[inline]
 	pub fn object_array(instance: ObjectArrayInstanceRef) -> Self {
-		let raw = unsafe { instance.raw() };
+		let raw = instance.raw();
 		Self((raw as usize | ReferenceType::ObjectArray as usize) as *mut ())
 	}
 
@@ -243,14 +243,14 @@ impl Object for Reference {
 		}
 	}
 
-	unsafe fn raw(&self) -> *mut () {
+	fn raw(&self) -> *mut () {
 		panic!(
 			"The raw address of `References` can't be fetched. See `Reference::raw_tagged()` \
 			 instead."
 		)
 	}
 
-	unsafe fn field_base(&self) -> *mut u8 {
+	fn field_base(&self) -> *mut u8 {
 		unsafe {
 			match self.ty() {
 				Some(ReferenceType::Class) => self.as_class_unchecked().field_base(),

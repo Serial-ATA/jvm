@@ -15,6 +15,11 @@ use jni::sys::jint;
 pub trait Object: Copy + Sized {
 	type Descriptor: Sized;
 
+	/// Allocate a new instance of the object
+	///
+	/// # Safety
+	///
+	/// A zeroed allocation must be a valid representation of the object
 	unsafe fn allocate(descriptor: Self::Descriptor, fields_size: usize) -> *mut Self::Descriptor {
 		debug_assert!(
 			align_of::<Self::Descriptor>() == 8,
@@ -107,10 +112,10 @@ pub trait Object: Copy + Sized {
 	}
 
 	/// Returns a pointer to the start of the object's allocation
-	unsafe fn raw(&self) -> *mut ();
+	fn raw(&self) -> *mut ();
 
 	/// Returns a pointer to the start of the object's fields
-	unsafe fn field_base(&self) -> *mut u8;
+	fn field_base(&self) -> *mut u8;
 
 	/// The size of the object's fields
 	fn field_allocation_size(&self) -> usize;

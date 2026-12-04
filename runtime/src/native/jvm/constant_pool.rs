@@ -18,7 +18,7 @@ fn get_pool_entry<T: cp_types::EntryType>(obj: JObject, index: jint) -> Throws<T
 		throw!(@DEFER NullPointerException);
 	};
 
-	if index < 0 || index > u2::MAX as jint {
+	if index < 0 || index > jint::from(u2::MAX) {
 		throw!(
 			@DEFER
 			IllegalArgumentException,

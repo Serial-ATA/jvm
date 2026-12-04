@@ -24,7 +24,7 @@ use vtable::VTable;
 use std::cell::{Cell, UnsafeCell};
 use std::fmt::{Debug, Formatter};
 use std::mem::MaybeUninit;
-use std::sync::Arc;
+use std::rc::Rc;
 
 use byte_slice_cast::AsSliceOf;
 use classfile::accessflags::ClassAccessFlags;
@@ -73,7 +73,7 @@ pub struct Class {
 
 	class_ty: UnsafeCell<MaybeUninit<ClassType>>,
 
-	init_lock: Arc<InitializationLock>,
+	init_lock: Rc<InitializationLock>,
 
 	// Used for fast path, initialization checks are needed for multiple instructions
 	is_initialized: Cell<bool>,
@@ -505,7 +505,11 @@ impl Class {
 	///   <fully-qualified-external-class-name> is in module <module-name>[@<version>]
 	///                                         of loader <loader-name_and_id>[, parent loader <parent-loader-name_and_id>]
 	/// ```
-	pub fn in_module_of_loader(&self, use_are: bool, include_parent_loader: bool) -> String {
+	pub fn in_module_of_loader(
+		&self,
+		use_are: bool,
+		include_parent_loader: bool,
+	) -> Throws<String> {
 		let are_or_is = if use_are { "are" } else { "is" };
 
 		// 1. fully-qualified external name of the class
@@ -533,14 +537,8 @@ impl Class {
 					unreachable!()
 				};
 
-				// TODO: There shouldn't be a case where the component isn't already loaded, but just incase
-				//       this should bubble up an exception, not unwrap.
 				let class_name = Symbol::intern(class_name);
-				target_class = target_class
-					.loader()
-					.load(class_name)
-					.unwrap()
-					.as_static_ref();
+				target_class = target_class.loader().load(class_name)?.as_static_ref();
 			}
 
 			match target_class.module().name() {
@@ -569,11 +567,11 @@ impl Class {
 		let mut parent_loader_phrase = "";
 		let mut parent_loader_name_and_id = "";
 
-		format!(
+		Throws::Ok(format!(
 			"{external_name} {are_or_is} in \
 			 {module_name_phrase}{module_name}{module_version_separator}{module_version} of \
 			 loader {loader_name_and_id}{parent_loader_phrase}{parent_loader_name_and_id}",
-		)
+		))
 	}
 
 	/// The raw bytes of the Class' runtime visible annotations, if any
@@ -584,8 +582,8 @@ impl Class {
 			.map(|attr| PrimitiveArrayInstance::new(attr.as_slice_of::<jbyte>().unwrap()))
 	}
 
-	pub(self) fn initialization_lock(&self) -> Arc<InitializationLock> {
-		Arc::clone(&self.init_lock)
+	pub(self) fn initialization_lock(&self) -> Rc<InitializationLock> {
+		Rc::clone(&self.init_lock)
 	}
 }
 
@@ -668,6 +666,8 @@ impl Class {
 	}
 
 	/// Set the nest host for this class
+	///
+	/// # Safety
 	///
 	/// This should only be used in `java.lang.ClassLoader#defineClass0`. Setting an incorrect
 	/// nest host can result in permission issues.
@@ -922,7 +922,7 @@ impl Class {
 			nest_members,
 			bootstrap_methods,
 			class_ty: UnsafeCell::new(MaybeUninit::uninit()), // Set later
-			init_lock: Arc::new(InitializationLock::new()),
+			init_lock: Rc::new(InitializationLock::new()),
 			is_initialized: Cell::new(false),
 		};
 
@@ -936,9 +936,7 @@ impl Class {
 			annotations: parsed_file
 				.runtime_visible_annotations()
 				.map(RuntimeVisibleAnnotations::as_bytes),
-			permitted_subclasses: parsed_file
-				.permitted_subclasses()
-				.map(|classes| classes.collect()),
+			permitted_subclasses: parsed_file.permitted_subclasses().map(Iterator::collect),
 			source_file_index,
 			constant_pool: ConstantPool::new(class_ptr, parsed_file.constant_pool),
 			inner_classes,
@@ -1048,7 +1046,7 @@ impl Class {
 			nest_members: None,
 			bootstrap_methods: None,
 			class_ty: UnsafeCell::new(MaybeUninit::new(ClassType::Array(array_instance))),
-			init_lock: Arc::new(InitializationLock::new()),
+			init_lock: Rc::new(InitializationLock::new()),
 			is_initialized: Cell::new(false),
 		};
 

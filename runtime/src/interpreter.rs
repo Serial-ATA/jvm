@@ -981,8 +981,14 @@ impl Interpreter {
             OpCode::instanceof => frame.push_int(0),
             OpCode::checkcast => {
                 let from_class = objectref.extract_instance_class();
-                let message = exceptions::class_cast_exception_message(from_class, target_class);
-                Exception::with_message(ExceptionKind::ClassCastException, message).throw(frame.thread());
+                match exceptions::class_cast_exception_message(from_class, target_class) {
+                    Throws::Ok(message) => {
+                        Exception::with_message(ExceptionKind::ClassCastException, message).throw(frame.thread());
+                    },
+                    Throws::Exception(e) => {
+                        e.throw(frame.thread())
+                    }
+                }
             },
             _ => unreachable!()
         }

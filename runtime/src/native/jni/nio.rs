@@ -56,7 +56,7 @@ fn init(thread: &'static JavaThread) -> bool {
 	})
 }
 
-pub extern "system" fn NewDirectByteBuffer(
+pub unsafe extern "system" fn NewDirectByteBuffer(
 	env: *mut JNIEnv,
 	address: *mut c_void,
 	capacity: jlong,
@@ -65,7 +65,10 @@ pub extern "system" fn NewDirectByteBuffer(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn GetDirectBufferAddress(env: *mut JNIEnv, buf: jobject) -> *mut c_void {
+pub unsafe extern "system" fn GetDirectBufferAddress(
+	env: *mut JNIEnv,
+	buf: jobject,
+) -> *mut c_void {
 	let thread = JavaThread::current();
 	assert_eq!(thread.env().raw(), env);
 
@@ -85,7 +88,7 @@ pub extern "system" fn GetDirectBufferAddress(env: *mut JNIEnv, buf: jobject) ->
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn GetDirectBufferCapacity(env: *mut JNIEnv, buf: jobject) -> jlong {
+pub unsafe extern "system" fn GetDirectBufferCapacity(env: *mut JNIEnv, buf: jobject) -> jlong {
 	let thread = JavaThread::current();
 	assert_eq!(thread.env().raw(), env);
 

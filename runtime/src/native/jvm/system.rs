@@ -47,7 +47,7 @@ pub extern "C" fn JVM_GetNanoTimeAdjustment(
 	offset_secs: jlong,
 ) -> jlong {
 	const VALID_OFFSET_RANGE: Range<jlong> = -2_i64.pow(32)..2_i64.pow(32);
-	const NANO_SCALE: jlong = 1000000000;
+	const NANO_SCALE: jlong = 1_000_000_000;
 
 	let Ok(time) = SystemTime::now().duration_since(UNIX_EPOCH) else {
 		return -1;
@@ -62,7 +62,7 @@ pub extern "C" fn JVM_GetNanoTimeAdjustment(
 		return -1;
 	}
 
-	(diff * NANO_SCALE) + time.subsec_nanos() as jlong
+	(diff * NANO_SCALE) + jlong::from(time.subsec_nanos())
 }
 
 #[jni_call]

@@ -309,7 +309,7 @@ impl Method {
 	///
 	/// This is used in any user-facing messages (e.g., exceptions)
 	pub fn external_name(&self) -> String {
-		Self::external_name_for(&*self.class(), self.name, &self.descriptor)
+		Self::external_name_for(&self.class(), self.name, &self.descriptor)
 	}
 
 	/// Same as [`Method::external_name()`], but doesn't require a method

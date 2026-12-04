@@ -51,7 +51,7 @@ fn find_field(
 //   NON-STATIC
 // --------------
 
-pub extern "system" fn GetFieldID(
+pub unsafe extern "system" fn GetFieldID(
 	env: *mut JNIEnv,
 	clazz: jclass,
 	name: *const c_char,
@@ -81,7 +81,7 @@ macro_rules! impl_get_field {
             // --------------
 
             #[allow(trivial_numeric_casts)]
-            pub extern "system" fn $name(
+            pub unsafe extern "system" fn $name(
                 env: *mut JNIEnv,
                 obj: jobject,
                 fieldID: jfieldID,
@@ -105,7 +105,7 @@ macro_rules! impl_get_field {
             // --------------
 
             #[allow(trivial_numeric_casts)]
-            pub extern "system" fn $static_name(
+            pub unsafe extern "system" fn $static_name(
                 env: *mut JNIEnv,
                 clazz: jclass,
                 fieldID: jfieldID,
@@ -148,7 +148,7 @@ macro_rules! impl_set_field {
             // --------------
 
             #[allow(trivial_numeric_casts)]
-            pub extern "system" fn $name(
+            pub unsafe extern "system" fn $name(
                 env: *mut JNIEnv,
                 obj: jobject,
                 fieldID: jfieldID,
@@ -207,7 +207,7 @@ impl_set_field!(
 //     STATIC
 // --------------
 
-pub extern "system" fn GetStaticFieldID(
+pub unsafe extern "system" fn GetStaticFieldID(
 	env: *mut JNIEnv,
 	clazz: jclass,
 	name: *const c_char,

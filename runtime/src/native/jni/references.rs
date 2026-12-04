@@ -34,7 +34,7 @@ pub trait JniObjectType {
 
 	fn from_ptr(ptr: *mut *mut ()) -> Self::JniTarget;
 
-	fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper;
+	unsafe fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper;
 
 	fn null() -> Self::JniTarget;
 }
@@ -56,7 +56,7 @@ impl JniObjectType for Reference {
 		ptr as Self::JniTarget
 	}
 
-	fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
+	unsafe fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
 		if raw.is_null() {
 			return JObject::null();
 		}
@@ -81,7 +81,7 @@ impl JniObjectType for ClassPtr {
 		ptr as Self::JniTarget
 	}
 
-	fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
+	unsafe fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
 		debug_assert!(!raw.is_null());
 		unsafe { JClass::from_raw(raw) }
 	}
@@ -103,7 +103,7 @@ impl JniObjectType for MirrorInstanceRef {
 		ptr as Self::JniTarget
 	}
 
-	fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
+	unsafe fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
 		debug_assert!(!raw.is_null());
 		unsafe { JClass::from_raw(raw) }
 	}
@@ -125,7 +125,7 @@ impl JniObjectType for ObjectArrayInstanceRef {
 		ptr as Self::JniTarget
 	}
 
-	fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
+	unsafe fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
 		debug_assert!(!raw.is_null());
 		unsafe { JObjectArray::from_raw(raw) }
 	}
@@ -147,7 +147,7 @@ impl JniObjectType for PrimitiveArrayInstanceRef {
 		ptr as Self::JniTarget
 	}
 
-	fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
+	unsafe fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
 		debug_assert!(!raw.is_null());
 		unsafe { JArray::from_raw(raw) }
 	}
@@ -170,7 +170,7 @@ impl JniObjectType for &'static Field {
 		ptr as Self::JniTarget
 	}
 
-	fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
+	unsafe fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
 		debug_assert!(!raw.is_null());
 		unsafe { JFieldId::from_raw(raw) }
 	}
@@ -193,7 +193,7 @@ impl JniObjectType for &'static Method {
 		ptr as Self::JniTarget
 	}
 
-	fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
+	unsafe fn wrap(raw: Self::JniTarget) -> Self::JniSafeWrapper {
 		debug_assert!(!raw.is_null());
 		unsafe { JMethodId::from_raw(raw) }
 	}
@@ -265,7 +265,7 @@ const _: () = {
 	);
 };
 
-const CHUNK_SIZE: usize = 16384;
+const CHUNK_SIZE: usize = 4096;
 
 struct Chunk {
 	slots: [Slot; CHUNK_SIZE],
@@ -362,7 +362,7 @@ impl<const REFERENCE_TYPE: ObjectReferenceType> JniObjectStorage<REFERENCE_TYPE>
 		T: JniObjectType,
 	{
 		let raw = self.allocate(target);
-		T::wrap(raw)
+		unsafe { T::wrap(raw) }
 	}
 
 	/// Same as [`Self::allocate_wrapped()`], but for array types
@@ -530,17 +530,17 @@ pub unsafe fn method_ref_from_jmethodid(method: jmethodID) -> Option<&'static Me
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn PushLocalFrame(env: *mut JNIEnv, capacity: jint) -> jint {
+pub unsafe extern "system" fn PushLocalFrame(env: *mut JNIEnv, capacity: jint) -> jint {
 	unimplemented!("jni::PushLocalFrame");
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn PopLocalFrame(env: *mut JNIEnv, result: jobject) -> jobject {
+pub unsafe extern "system" fn PopLocalFrame(env: *mut JNIEnv, result: jobject) -> jobject {
 	unimplemented!("jni::PopLocalFrame");
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn NewGlobalRef(env: *mut JNIEnv, lobj: jobject) -> jobject {
+pub unsafe extern "system" fn NewGlobalRef(env: *mut JNIEnv, lobj: jobject) -> jobject {
 	let Some(obj) = (unsafe { lobj.to_reference() }) else {
 		return std::ptr::null_mut();
 	};
@@ -549,7 +549,7 @@ pub extern "system" fn NewGlobalRef(env: *mut JNIEnv, lobj: jobject) -> jobject 
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn DeleteGlobalRef(env: *mut JNIEnv, gref: jobject) {
+pub unsafe extern "system" fn DeleteGlobalRef(env: *mut JNIEnv, gref: jobject) {
 	if gref.is_null() {
 		return;
 	}
@@ -558,7 +558,7 @@ pub extern "system" fn DeleteGlobalRef(env: *mut JNIEnv, gref: jobject) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn DeleteLocalRef(env: *mut JNIEnv, obj: jobject) {
+pub unsafe extern "system" fn DeleteLocalRef(env: *mut JNIEnv, obj: jobject) {
 	let thread = JavaThread::current();
 	assert_eq!(thread.env().raw(), env);
 
@@ -570,7 +570,7 @@ pub extern "system" fn DeleteLocalRef(env: *mut JNIEnv, obj: jobject) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn NewLocalRef(env: *mut JNIEnv, ref_: jobject) -> jobject {
+pub unsafe extern "system" fn NewLocalRef(env: *mut JNIEnv, ref_: jobject) -> jobject {
 	let thread = JavaThread::current();
 	assert_eq!(thread.env().raw(), env);
 
@@ -582,7 +582,7 @@ pub extern "system" fn NewLocalRef(env: *mut JNIEnv, ref_: jobject) -> jobject {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn EnsureLocalCapacity(env: *mut JNIEnv, capacity: jint) -> jint {
+pub unsafe extern "system" fn EnsureLocalCapacity(env: *mut JNIEnv, capacity: jint) -> jint {
 	if capacity < 0 {
 		return JNI_ERR;
 	}

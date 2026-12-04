@@ -43,11 +43,11 @@ impl Object for ClassInstanceRef {
 		self.class().size_of_instance_fields()
 	}
 
-	unsafe fn raw(&self) -> *mut () {
+	fn raw(&self) -> *mut () {
 		self.0.cast()
 	}
 
-	unsafe fn field_base(&self) -> *mut u8 {
+	fn field_base(&self) -> *mut u8 {
 		let base = self.0.cast::<u8>();
 		unsafe { base.add(Self::FIELD_BASE) }
 	}

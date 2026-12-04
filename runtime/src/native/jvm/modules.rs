@@ -24,13 +24,13 @@ pub extern "C" fn JVM_DefineModule(
 
 	let mut version_sym = None;
 	if !version.is_null() {
-		let version_str = handle_exception!((), thread, unsafe { version.extract() });
+		let version_str = handle_exception!(thread, unsafe { version.extract() });
 		version_sym = Some(Symbol::intern(version_str));
 	}
 
 	let mut location_sym = None;
 	if !location.is_null() {
-		let location_str = handle_exception!((), thread, unsafe { location.extract() });
+		let location_str = handle_exception!(thread, unsafe { location.extract() });
 		location_sym = Some(Symbol::intern(location_str));
 	}
 
@@ -108,7 +108,7 @@ pub extern "C" fn JVM_AddModuleExports(
 		throw!(thread, IllegalArgumentException, "to_module is not valid");
 	};
 
-	let package_name = handle_exception!((), thread, unsafe { package.extract() });
+	let package_name = handle_exception!(thread, unsafe { package.extract() });
 	let package_name = Package::name_to_internal(&package_name);
 
 	let from_module = unsafe { &*from_ptr };
@@ -141,7 +141,7 @@ pub extern "C" fn JVM_AddModuleExportsToAll(env: JniEnv, from_module: JObject, p
 		throw!(thread, IllegalArgumentException, "from_module is not valid");
 	};
 
-	let package_name = handle_exception!((), thread, unsafe { package.extract() });
+	let package_name = handle_exception!(thread, unsafe { package.extract() });
 	let package_name = Package::name_to_internal(&package_name);
 
 	let from_module = unsafe { &*from_ptr };

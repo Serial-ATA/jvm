@@ -116,7 +116,7 @@ pub fn resolve_member_name(
 		);
 	}
 
-	let mut is_valid = true;
+	let mut is_valid;
 	let mut flags;
 
 	let defining_class_field = classes::java::lang::invoke::MemberName::clazz(member_name)?;

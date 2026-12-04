@@ -38,6 +38,7 @@ const SUPPORTED_MAJOR_VERSION_RANGE: RangeInclusive<u1> =
 /// is not strongly linked to a class loader. This means that the class loader sort of becomes a marker,
 /// and the generated class does not have a real dependency on it. This gives the generated class the
 /// ability to be unloaded *before* the loader, which is not possible with a normal class loader.
+#[allow(clippy::large_enum_variant)]
 enum ClassLoaderType {
 	Normal {
 		classes: Mutex<HashMap<Symbol, ClassPtr>>,
@@ -620,7 +621,7 @@ impl ClassLoader {
 		// Otherwise, the following steps are performed to create C:
 		//
 		//     If the component type is a reference type, the algorithm of this section (§5.3) is applied recursively using L in order to load and thereby create the component type of C.
-		let mut descriptor_bytes = descriptor.as_bytes();
+		let descriptor_bytes = descriptor.as_bytes();
 
 		// Just strip '[' until we finally reach the component type.
 		//
@@ -646,7 +647,10 @@ impl ClassLoader {
 		//     If the component type is a reference type, the Java Virtual Machine marks C to have the defining loader of the component type as its defining loader.
 		//     Otherwise, the Java Virtual Machine marks C to have the bootstrap class loader as its defining loader.
 
-		let component_type = FieldType::parse(&mut &descriptor_bytes[dimensions..]).unwrap(); // TODO: Error handling
+		let Ok(component_type) = FieldType::parse(&mut &descriptor_bytes[dimensions..]) else {
+			throw!(@DEFER ClassFormatError, "invalid array component");
+		};
+
 		let mut array_class = None; // Might need to defer to other loaders
 		if component_type.is_primitive() {
 			// Only the bootstrap loader can load primitive array classes, defer.
@@ -694,7 +698,14 @@ impl ClassLoader {
 				return Throws::Ok(());
 			}
 
-			throw!(@DEFER LinkageError, "loader {} attempted duplicate {} definition for {}. ({})", self.name_and_id, class.external_kind(), class.external_name(), class.in_module_of_loader(false, true));
+			throw!(@DEFER
+				LinkageError,
+				"loader {} attempted duplicate {} definition for {}. ({})",
+				self.name_and_id,
+				class.external_kind(),
+				class.external_name(),
+				class.in_module_of_loader(false, true)?
+			);
 		}
 
 		entry.insert_entry(class);

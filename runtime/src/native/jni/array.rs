@@ -372,7 +372,7 @@ pub unsafe extern "system" fn GetPrimitiveArrayCritical(
 	}
 
 	// Nothing to do, we don't support pinning
-	unsafe { array.field_base().cast() }
+	array.field_base().cast()
 }
 
 #[unsafe(no_mangle)]

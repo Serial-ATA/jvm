@@ -74,7 +74,7 @@ pub fn create_java_vm(args: Option<&JavaVMInitArgs>) -> Result<JavaVm, Initializ
 	Ok(unsafe { main_java_vm() })
 }
 
-static INIT_DONE_TIME: LazyLock<SystemTime> = LazyLock::new(|| SystemTime::now());
+static INIT_DONE_TIME: LazyLock<SystemTime> = LazyLock::new(SystemTime::now);
 
 /// The time that the VM finished initialization
 pub fn init_done_time() -> SystemTime {

@@ -419,25 +419,25 @@ pub(crate) use handle_exception;
 pub(crate) use throw;
 pub(crate) use throw_with_ret;
 
-pub fn class_cast_exception_message(from: ClassPtr, to: ClassPtr) -> String {
+pub fn class_cast_exception_message(from: ClassPtr, to: ClassPtr) -> Throws<String> {
 	let from_class_description;
 	let to_class_description;
 	let class_separator;
 	if from.module() == to.module() {
-		let to_description = to.in_module_of_loader(true, false);
+		let to_description = to.in_module_of_loader(true, false)?;
 		from_class_description = format!("{} and {to_description}", from.external_name());
 		to_class_description = String::new();
 		class_separator = "";
 	} else {
-		from_class_description = from.in_module_of_loader(false, false);
-		to_class_description = to.in_module_of_loader(false, false);
+		from_class_description = from.in_module_of_loader(false, false)?;
+		to_class_description = to.in_module_of_loader(false, false)?;
 		class_separator = "; "
 	}
 
-	format!(
+	Throws::Ok(format!(
 		"class {} cannot be cast to class {} \
 		 ({from_class_description}{class_separator}{to_class_description})",
 		from.name(),
 		to.name(),
-	)
+	))
 }
