@@ -612,7 +612,7 @@ impl EntryType for MethodRef {
 		_: u2,
 		value: <Self::RawEntryType as CpEntry<'_>>::Entry,
 	) -> Throws<ResolvedEntry> {
-		let class = unsafe { cp.resolve_entry_with::<Class>(value.class_index, value.class)? };
+		let class = cp.get::<Class>(value.class_index)?;
 		let (name, descriptor) = unsafe {
 			cp.resolve_entry_with::<NameAndType>(value.name_and_type_index, value.name_and_type)?
 		};
