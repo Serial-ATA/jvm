@@ -332,6 +332,7 @@ impl MirrorInstance {
 			FieldType::Long => sym!(long),
 			FieldType::Short => sym!(short),
 			FieldType::Boolean => sym!(bool),
+			FieldType::Void => sym!(void),
 			_ => unreachable!(),
 		}
 	}
