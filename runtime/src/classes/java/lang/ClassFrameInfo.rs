@@ -13,19 +13,37 @@ use classfile::FieldType;
 use instructions::Operand;
 use jni::sys::jint;
 
+/// How to initialize the `java.lang.ClassFrameInfo#classOrMemberName` field
+pub enum FrameInfoTarget {
+	/// Initialize with a `java.lang.Class`
+	Class,
+	/// Initialize with a `java.lang.invoke.ResolvedMethodName`
+	MemberName,
+}
+
 /// Initialize an existing `ClassFrameInfo` instance for the given `method`
-pub fn init(instance: ClassInstanceRef, method: &'static Method) {
+pub fn init(instance: ClassInstanceRef, method: &'static Method, target: FrameInfoTarget) {
 	debug_assert!(
 		instance
 			.class()
 			.is_subclass_of(globals::classes::java_lang_ClassFrameInfo())
 	);
 
-	let member_name = classes::java::lang::invoke::ResolvedMethodName::new(method);
-	instance.put_field_value0(
-		classOrMemberName_field_index(),
-		Operand::Reference(member_name),
-	);
+	match target {
+		FrameInfoTarget::Class => {
+			instance.put_field_value0(
+				classOrMemberName_field_index(),
+				Operand::Reference(Reference::mirror(method.class().mirror())),
+			);
+		},
+		FrameInfoTarget::MemberName => {
+			let member_name = classes::java::lang::invoke::ResolvedMethodName::new(method);
+			instance.put_field_value0(
+				classOrMemberName_field_index(),
+				Operand::Reference(member_name),
+			);
+		},
+	}
 
 	let existing_flags = instance.get_field_value0(flags_field_index()).expect_int();
 	let mut method_flags = jint::from(method.access_flags.as_u2());

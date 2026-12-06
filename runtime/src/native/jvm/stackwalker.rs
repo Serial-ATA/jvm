@@ -140,7 +140,11 @@ pub extern "C" fn JVM_CallStackWalk(
 			frames.array_get(start_index + index as jint)
 		);
 		if mode & Mode::CLASS_INFO_ONLY > 0 {
-			classes::java::lang::ClassFrameInfo::init(stack_frame.extract_class(), frame.method());
+			classes::java::lang::ClassFrameInfo::init(
+				stack_frame.extract_class(),
+				frame.method(),
+				classes::java::lang::ClassFrameInfo::FrameInfoTarget::Class,
+			);
 		} else {
 			classes::java::lang::StackFrameInfo::init(
 				stack_frame.extract_class(),

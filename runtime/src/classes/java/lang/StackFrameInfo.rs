@@ -1,3 +1,4 @@
+use super::ClassFrameInfo;
 use crate::classes::AsClassInstanceRef;
 use crate::globals;
 use crate::objects::instance::Instance;
@@ -18,7 +19,11 @@ pub fn init(instance: ClassInstanceRef, method: &'static Method, bci: jint) -> C
 			.is_subclass_of(globals::classes::java_lang_StackFrameInfo())
 	);
 
-	super::ClassFrameInfo::init(instance, method);
+	ClassFrameInfo::init(
+		instance,
+		method,
+		ClassFrameInfo::FrameInfoTarget::MemberName,
+	);
 
 	instance.put_field_value0(bci_field_index(), Operand::Int(bci));
 
