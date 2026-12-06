@@ -62,6 +62,7 @@ pub fn create_java_vm(args: Option<&JavaVMInitArgs>) -> Result<JavaVm, Initializ
 
 	match JavaThreadBuilder::new().finish(false) {
 		Throws::Ok(thread) => {
+			// Need to manually set the thread here since we aren't actually "starting" the main thread
 			JavaThread::set_current_thread(thread);
 		},
 		Throws::Exception(e) => {

@@ -220,6 +220,8 @@ impl JavaThread {
 	pub(crate) fn start(&'static self) {
 		let os_thread_ptr = self.os_thread.get();
 		let handle = std::thread::spawn(move || {
+			JavaThread::set_current_thread(self);
+
 			// Call `java.lang.Thread#run` with the obj associated with this `JavaThread`.
 			let obj = self.obj().expect("obj should exist");
 

@@ -35,20 +35,23 @@ pub unsafe extern "system" fn DestroyJavaVM(vm: *mut JavaVM) -> jint {
 	};
 
 	let mut env = std::ptr::null_mut();
-	let ret = attach_current_thread_impl(vm, &raw mut env, (&raw mut args).cast(), false);
-	if ret != JNI_OK {
-		return ret;
+	match attach_current_thread_impl(vm, &raw mut env, (&raw mut args).cast(), false) {
+		Ok(thread) => {
+			// Need to manually set the thread here since we aren't calling `JavaThread::start()`
+			JavaThread::set_current_thread(thread);
+
+			// TODO: Also need to cleanup daemon threads when supported
+			{
+				JavaThread::current().exit(true)
+			}
+
+			// SAFETY: No active references to the thread exist now
+			unsafe { JavaThread::unset_current_thread() };
+
+			JNI_OK
+		},
+		Err(e) => e,
 	}
-
-	// TODO: Also need to cleanup daemon threads when supported
-	{
-		JavaThread::current().exit(true)
-	}
-
-	// SAFETY: No active references to the thread exist now
-	unsafe { JavaThread::unset_current_thread() };
-
-	JNI_OK
 }
 
 #[unsafe(no_mangle)]
@@ -57,7 +60,10 @@ pub unsafe extern "system" fn AttachCurrentThread(
 	penv: *mut *mut c_void,
 	args: *mut c_void,
 ) -> jint {
-	attach_current_thread_impl(vm, penv, args, false)
+	match attach_current_thread_impl(vm, penv, args, false) {
+		Ok(_) => JNI_OK,
+		Err(e) => e,
+	}
 }
 
 #[unsafe(no_mangle)]
@@ -105,7 +111,10 @@ pub unsafe extern "system" fn AttachCurrentThreadAsDaemon(
 	penv: *mut *mut c_void,
 	args: *mut c_void,
 ) -> jint {
-	attach_current_thread_impl(vm, penv, args, true)
+	match attach_current_thread_impl(vm, penv, args, true) {
+		Ok(_) => JNI_OK,
+		Err(e) => e,
+	}
 }
 
 #[unsafe(no_mangle)]
@@ -187,14 +196,14 @@ fn attach_current_thread_impl(
 	penv: *mut *mut c_void,
 	args: *mut c_void,
 	daemon: bool,
-) -> jint {
+) -> Result<&'static JavaThread, jint> {
 	// We're already attached
 	if let Some(thread) = JavaThread::current_opt() {
 		let env = thread.env();
 		unsafe {
 			*penv = env.raw().cast();
 		}
-		return JNI_OK;
+		return Ok(thread);
 	}
 
 	let mut name = None;
@@ -203,13 +212,13 @@ fn attach_current_thread_impl(
 		let args = unsafe { &*args.cast::<jni::sys::JavaVMAttachArgs>() };
 
 		let Some(_version) = JniVersion::from_raw(args.version) else {
-			return JNI_EVERSION;
+			return Err(JNI_EVERSION);
 		};
 
 		if !args.name.is_null() {
 			let Ok(name_utf8) = unicode::decode(unsafe { CStr::from_ptr(args.name) }.to_bytes())
 			else {
-				return JNI_EINVAL;
+				return Err(JNI_EINVAL);
 			};
 
 			name = Some(name_utf8);
@@ -221,7 +230,7 @@ fn attach_current_thread_impl(
 	}
 
 	let Throws::Ok(thread) = JavaThreadBuilder::new().finish(false) else {
-		return JNI_ERR;
+		return Err(JNI_ERR);
 	};
 
 	if thread
@@ -232,17 +241,16 @@ fn attach_current_thread_impl(
 		)
 		.threw_exception()
 	{
-		return JNI_ERR;
+		return Err(JNI_ERR);
 	}
 
-	JavaThread::set_current_thread(thread);
 	unsafe {
 		*penv = thread.env().raw().cast();
 	}
 
 	thread.start();
 
-	JNI_OK
+	Ok(thread)
 }
 
 pub unsafe fn main_java_vm() -> JavaVm {
