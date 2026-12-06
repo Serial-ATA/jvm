@@ -435,11 +435,12 @@ impl JavaThread {
 		} else {
 			self.invoke_method(method);
 
+			let mut interpreter = Interpreter::default();
 			loop {
 				match self.control_flow() {
 					ControlFlow::Continue => {
 						if let Some(current_frame) = self.frame_stack.current() {
-							Interpreter::instruction(current_frame);
+							interpreter.instruction(current_frame);
 							continue;
 						}
 

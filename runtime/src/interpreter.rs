@@ -32,6 +32,7 @@ use instructions::{OpCode, Operand, StackLike};
 // TODO: Document
 macro_rules! define_instructions {
     (
+        interpreter: $interpreter:ident,
         frame: $frame:ident,
         match $_ident:ident {
             $(
@@ -47,7 +48,7 @@ macro_rules! define_instructions {
         match $_ident {
             $(
                 $(
-                    $($(OpCode::$member_ident => { $expr!($frame, $member_ident $(, $($arg),+)?) }),+)?
+                    $($(OpCode::$member_ident => { $expr!($interpreter, $frame, $member_ident $(, $($arg),+)?) }),+)?
                     $($pat => { $expr })?
                 ),+
             ),+
@@ -56,7 +57,7 @@ macro_rules! define_instructions {
 }
 
 macro_rules! push_const {
-	($frame:ident, $opcode:ident, $value:literal, $const_value:ident) => {{
+	($_interpreter:ident, $frame:ident, $opcode:ident, $value:literal, $const_value:ident) => {{
 		paste::paste! {
 			{ $frame.push_op(Operand::$const_value($value)); }
 		};
@@ -64,11 +65,15 @@ macro_rules! push_const {
 }
 
 macro_rules! local_variable_load {
-	($frame:ident, $opcode:ident, $ty:ident) => {{
-		let index = $frame.read_byte();
-		local_variable_load!($frame, $opcode, $ty, index)
+	($interpreter:ident, $frame:ident, $opcode:ident, $ty:ident) => {{
+		let index = if $interpreter.wide {
+			$frame.read_byte2()
+		} else {
+			u2::from($frame.read_byte())
+		};
+		local_variable_load!($interpreter, $frame, $opcode, $ty, index)
 	}};
-	($frame:ident, $opcode:ident, $ty:ident, $index:expr) => {{
+	($interpreter:ident, $frame:ident, $opcode:ident, $ty:ident, $index:expr) => {{
 		let local_variable = $frame.local($index);
 		paste::paste! {
 			assert!(
@@ -87,7 +92,7 @@ macro_rules! local_variable_load {
 }
 
 macro_rules! load_from_array {
-	($frame:ident, $opcode:ident) => {{
+	($_interpreter:ident, $frame:ident, $opcode:ident) => {{
 		let index = $frame.pop_int();
 
 		let object_ref = $frame.pop_reference();
@@ -110,11 +115,15 @@ macro_rules! load_from_array {
 }
 
 macro_rules! local_variable_store {
-	($frame:ident, $opcode:ident, $ty:ident) => {{
-		let index = $frame.read_byte();
-		local_variable_store!($frame, $opcode, $ty, index)
+	($interpreter:ident, $frame:ident, $opcode:ident, $ty:ident) => {{
+		let index = if $interpreter.wide {
+			$frame.read_byte2()
+		} else {
+			u2::from($frame.read_byte())
+		};
+		local_variable_store!($interpreter, $frame, $opcode, $ty, index)
 	}};
-	($frame:ident, $opcode:ident, $ty:ident, $index:expr) => {{
+	($interpreter:ident, $frame:ident, $opcode:ident, $ty:ident, $index:expr) => {{
 		let value = $frame.pop();
 		paste::paste! {
 			assert!(
@@ -130,7 +139,7 @@ macro_rules! local_variable_store {
 }
 
 macro_rules! store_into_array {
-	($frame:ident, $opcode:ident) => {{
+	($_interpreter:ident, $frame:ident, $opcode:ident) => {{
 		let value = $frame.pop();
 		let index = $frame.pop_int();
 
@@ -144,13 +153,13 @@ macro_rules! store_into_array {
 }
 
 macro_rules! stack_operations {
-	($frame:ident, $opcode:ident) => {{
+	($_interpreter:ident, $frame:ident, $opcode:ident) => {{
 		$frame.$opcode();
 	}};
 }
 
 macro_rules! arithmetic {
-	($frame:ident, $opcode:ident, $instruction:ident) => {{
+	($_interpreter:ident, $frame:ident, $opcode:ident, $instruction:ident) => {{
 		paste::paste! {
 			{
 				let rhs = $frame.pop();
@@ -164,7 +173,7 @@ macro_rules! arithmetic {
 }
 
 macro_rules! conversions {
-	($frame:ident, $instruction:ident) => {{
+	($_interpreter:ident, $frame:ident, $instruction:ident) => {{
 		let mut val = $frame.pop();
 
 		val.$instruction();
@@ -173,7 +182,7 @@ macro_rules! conversions {
 }
 
 macro_rules! comparisons {
-    ($frame:ident, $instruction:ident, $operator:tt) => {{
+    ($_interpreter:ident, $frame:ident, $instruction:ident, $operator:tt) => {{
         let rhs = $frame.pop_int();
         let lhs = $frame.pop_int();
 
@@ -183,7 +192,7 @@ macro_rules! comparisons {
             return;
         }
     }};
-    ($frame:ident, $instruction:ident, $operator:tt, $rhs:literal) => {{
+    ($_interpreter:ident, $frame:ident, $instruction:ident, $operator:tt, $rhs:literal) => {{
         let lhs = $frame.pop_int();
 
         let branch = $frame.read_byte2_signed() as isize;
@@ -192,7 +201,7 @@ macro_rules! comparisons {
             return;
         }
     }};
-    ($frame:ident, $instruction:ident, $operator:tt, $ty:ident) => {{
+    ($_interpreter:ident, $frame:ident, $instruction:ident, $operator:tt, $ty:ident) => {{
         paste::paste! {
             let rhs = $frame.[<pop_ $ty>]();
             let lhs = $frame.[<pop_ $ty>]();
@@ -207,12 +216,12 @@ macro_rules! comparisons {
 }
 
 macro_rules! control_return {
-	($frame:ident, $instruction:ident) => {{
+	($_interpreter:ident, $frame:ident, $instruction:ident) => {{
 		let thread = $frame.thread();
 		thread.drop_to_previous_frame(None, true);
 		return;
 	}};
-	($frame:ident, $instruction:ident, $return_ty:ident) => {{
+	($_interpreter:ident, $frame:ident, $instruction:ident, $return_ty:ident) => {{
 		let value = $frame.pop();
 
 		paste::paste! {
@@ -230,12 +239,15 @@ macro_rules! control_return {
 	}};
 }
 
-pub struct Interpreter;
+#[derive(Default)]
+pub struct Interpreter {
+	wide: bool,
+}
 
 #[rustfmt::skip]
 #[allow(unused_braces)]
 impl Interpreter {
-	pub fn instruction(frame: &mut Frame) {
+	pub fn instruction(&mut self, frame: &mut Frame) {
         // The opcodes are broken into sections as defined here:
         // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-7.html
         
@@ -248,6 +260,7 @@ impl Interpreter {
         // drops back to this frame, it will add this depth to the cached pc.
         let mut retain_depth = false;
         define_instructions! {
+            interpreter: self,
             frame: frame,
             match opcode {
                 // ========= Constants =========
@@ -484,13 +497,7 @@ impl Interpreter {
                     frame.push_op(val);
                 },
                 OpCode::iinc => {
-                    let index = frame.read_byte();
-                    let const_ = frame.read_byte_signed();
-
-                    let mut op = frame.local(index);
-                    op.add(Operand::Int(s4::from(const_)));
-
-                    frame.set_local(index, op);
+                    Interpreter::iinc(frame, self.wide);
                 };
                 
                 // ========= Conversions =========
@@ -757,7 +764,7 @@ impl Interpreter {
                 } => control_return;
                 
                 // ========= Extended =========
-                // TODO: wide, jsr_w
+                // TODO: jsr_w
                 CATEGORY: extended
                 OpCode::multianewarray => {
                     Self::multianewarray(frame);
@@ -787,6 +794,11 @@ impl Interpreter {
 
                     frame.commit_pc(PcUpdateStrategy::Offset(address));
                     return;
+                },
+                OpCode::wide => {
+                    self.wide = true;
+                    self.instruction(frame);
+                    self.wide = false;
                 };
                 
                 // ========= Reserved =========
@@ -880,6 +892,19 @@ impl Interpreter {
 
             _ => panic!("ldc2_w called with index to non long/double constant")
         }
+    }
+
+    fn iinc(frame: &mut Frame, wide: bool) {
+        let (index, const_) = if wide {
+            (frame.read_byte2(), frame.read_byte2_signed())
+        } else {
+            (u2::from(frame.read_byte()), s2::from(frame.read_byte_signed()))
+        };
+
+        let mut op = frame.local(index);
+        op.add(Operand::Int(s4::from(const_)));
+
+        frame.set_local(index, op);
     }
 
     // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-6.html#jvms-6.5.fcmp_op
