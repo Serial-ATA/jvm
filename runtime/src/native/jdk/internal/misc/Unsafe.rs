@@ -652,14 +652,108 @@ extern "C" fn copyMemory0(
 extern "C" fn copySwapMemory0(
 	_env: JniEnv,
 	_this: JObject, // jdk.internal.misc.Unsafe
-	_src_base: JObject,
-	_src_offset: jlong,
-	_dest_base: JObject,
-	_dest_offset: jlong,
-	_bytes: jlong,
-	_elem_size: jlong,
+	src_base: JObject,
+	src_offset: jlong,
+	dest_base: JObject,
+	dest_offset: jlong,
+	bytes: jlong,
+	elem_size: jlong,
 ) {
-	unimplemented!("jdk.internal.misc.Unsafe#copyMemory0")
+	trait CopySwap: Sized {
+		unsafe fn copy_swap(mut self: *mut Self, dest: *mut Self, bytes: usize) {
+			let elements = bytes / size_of::<Self>();
+
+			unsafe {
+				let end = self.byte_add(bytes);
+
+				if dest <= self || dest >= end {
+					self.copy_swap_right(dest, elements)
+				} else {
+					self.copy_swap_left(dest, elements)
+				}
+			}
+		}
+
+		unsafe fn copy_swap_right(mut self: *mut Self, mut dest: *mut Self, elements: usize) {
+			for _ in 0..elements {
+				unsafe {
+					let element = self.read_unaligned();
+					dest.write_unaligned(element.swap());
+
+					self = self.add(1);
+					dest = dest.add(1);
+				}
+			}
+		}
+
+		unsafe fn copy_swap_left(mut self: *mut Self, mut dest: *mut Self, elements: usize) {
+			unsafe {
+				self = self.add(elements - 1);
+				dest = dest.add(elements - 1);
+			}
+
+			for _ in 0..elements {
+				unsafe {
+					let element = self.read_unaligned();
+					dest.write_unaligned(element.swap());
+
+					self = self.sub(1);
+					dest = dest.sub(1);
+				}
+			}
+		}
+
+		fn swap(self) -> Self;
+	}
+
+	impl CopySwap for u16 {
+		fn swap(self) -> Self {
+			self.swap_bytes()
+		}
+	}
+	impl CopySwap for u32 {
+		fn swap(self) -> Self {
+			self.swap_bytes()
+		}
+	}
+	impl CopySwap for u64 {
+		fn swap(self) -> Self {
+			self.swap_bytes()
+		}
+	}
+
+	debug_assert!(bytes >= 0 && src_offset >= 0 && dest_offset >= 0);
+	debug_assert!([2, 4, 8].contains(&elem_size));
+	debug_assert!((bytes as u64).is_multiple_of(elem_size as u64));
+
+	if bytes == 0 {
+		return; // Nothing to copy
+	}
+
+	let src_base = unsafe { src_base.to_reference_maybe_null() };
+	let dest_base = unsafe { dest_base.to_reference_maybe_null() };
+
+	let src = src_base.field_base();
+	let dest = dest_base.field_base();
+
+	match elem_size {
+		2 => {
+			let src = src.cast::<u16>();
+			let dest = dest.cast::<u16>();
+			unsafe { src.copy_swap(dest, bytes as usize) };
+		},
+		4 => {
+			let src = src.cast::<u32>();
+			let dest = dest.cast::<u32>();
+			unsafe { src.copy_swap(dest, bytes as usize) };
+		},
+		8 => {
+			let src = src.cast::<u64>();
+			let dest = dest.cast::<u64>();
+			unsafe { src.copy_swap(dest, bytes as usize) };
+		},
+		_ => unreachable!(),
+	}
 }
 
 #[jni_call]

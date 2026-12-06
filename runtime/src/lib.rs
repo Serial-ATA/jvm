@@ -25,6 +25,7 @@
 #![feature(atomic_ptr_null)]
 #![feature(time_saturating_systemtime)]
 #![feature(once_lazy_lock_get_unchecked)]
+#![feature(arbitrary_self_types_pointers)]
 
 #[cfg(not(target_pointer_width = "64"))]
 compile_error!("The VM only supports 64-bit systems!");
