@@ -73,17 +73,21 @@ print-java-version:
     @echo {{ JAVA_VERSION }}
 
 # Build and run the java binary with the provided arguments
+[no-cd]
 java +ARGS: release
     just _do_java release {{ HOST_TRIPLE }} {{ ARGS }}
 
 # Build the java binary in release mode with ASan and run with the provided arguments
+[no-cd]
 java-asan +ARGS: release-asan
     just _do_java release {{ HOST_TRIPLE }} {{ ARGS }}
 
 # Build and run the java binary in debug mode with the provided arguments
+[no-cd]
 java-debug +ARGS: debug
     just _do_java debug "" {{ ARGS }}
 
+[no-cd]
 _do_java PROFILE TARGET +ARGS:
     just dist --profile {{ PROFILE }} {{ if TARGET != "" { "--target " + TARGET } else { "" } }} --no-native-libs
     JAVA_HOME={{ DIST_DIR }} {{ DIST_DIR / "bin" / "java" }} -Djava.home={{ DIST_DIR }} {{ ARGS }}
