@@ -1,4 +1,5 @@
 use crate::classes;
+use crate::classpath::loader::ClassLoader;
 use crate::globals::{
 	BASE_TYPE_SYMBOLS_TO_FIELD_TYPES, BASE_TYPES_TO_FIELD_TYPES, PRIMITIVE_TYPE_CODES,
 };
@@ -9,6 +10,7 @@ use crate::objects::instance::{Header, Instance};
 use crate::objects::reference::Reference;
 use crate::symbols::{Symbol, sym};
 use crate::thread::JavaThread;
+use crate::thread::exceptions::Throws;
 
 use std::fmt::{Debug, Formatter};
 use std::ops::Deref;
@@ -188,6 +190,25 @@ impl Debug for MirrorInstance {
 }
 
 impl MirrorInstance {
+	/// Attempt to find an existing mirror for the given type, or initialize its target
+	///
+	/// NOTE: This works for both primitive and object targets
+	pub fn find_or_init(
+		target: FieldType,
+		loader: &'static ClassLoader,
+	) -> Throws<MirrorInstanceRef> {
+		match target {
+			FieldType::Object(target) => loader
+				.load(Symbol::intern(target))
+				.map(|class| class.mirror()),
+			FieldType::Array(target) => loader
+				.load(Symbol::intern(target.as_java_type(false)))
+				.map(|class| class.mirror()),
+			// Primitive mirrors always exist
+			_ => Throws::Ok(Self::new_primitive(target)),
+		}
+	}
+
 	pub fn new(target: ClassPtr) -> MirrorInstanceRef {
 		let mirror_class = crate::globals::classes::java_lang_Class();
 		let descriptor = MirrorInstance {

@@ -3,6 +3,7 @@ use crate::classpath::loader::ClassLoader;
 use crate::modules::{Module, Package};
 use crate::native::jni::references::JObjectExt;
 use crate::native::jni::{JniEnvExt, JniObjectArrayExt, JniStringExt};
+use crate::objects::reference::Reference;
 use crate::symbols::Symbol;
 use crate::thread::exceptions::{Throws, handle_exception, throw};
 
@@ -194,9 +195,31 @@ pub extern "C" fn JVM_DefineArchivedModules(
 	todo!()
 }
 
+// Verify oddly named... actually gets the location of the packages's module
 #[jni_call]
-pub extern "C" fn JVM_GetSystemPackage(_env: JniEnv, _name: JString) -> JString {
-	todo!()
+pub extern "C" fn JVM_GetSystemPackage(env: JniEnv, name: JString) -> JString {
+	let thread = unsafe { env.thread() };
+
+	let name = handle_exception!(JString::null(), thread, unsafe { name.extract() });
+	let package = crate::modules::with_module_lock(|guard| {
+		ClassLoader::bootstrap().lookup_package(guard, Symbol::intern(name))
+	});
+
+	let Some(package) = package else {
+		return JString::null();
+	};
+
+	match package.module().location() {
+		Some(location) => {
+			let ptr = thread
+				.jni_refs()
+				.allocate(Reference::class(classes::java::lang::String::new(location)));
+			unsafe { JString::from_raw(ptr) }
+		},
+		None => {
+			todo!()
+		},
+	}
 }
 
 #[jni_call]

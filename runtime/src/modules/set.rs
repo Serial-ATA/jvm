@@ -48,7 +48,9 @@ impl ModuleSet {
 		self.unnamed.set(module).expect("should be set once");
 
 		// SAFETY: All `ModuleSet`s are effectively static, as they and their values only live as long as `loader`
-		let module = unsafe { std::mem::transmute::<_, &'static _>(self.unnamed.get_unchecked()) };
+		let module = unsafe {
+			std::mem::transmute::<&Module, &'static Module>(self.unnamed.get_unchecked())
+		};
 		prep_module(module, loader.obj());
 	}
 

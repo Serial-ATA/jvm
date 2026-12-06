@@ -463,7 +463,17 @@ impl EntryType for MethodHandle {
 			| ReferenceKind::GetStatic
 			| ReferenceKind::PutField
 			| ReferenceKind::PutStatic => {
-				todo!("MH of kind field");
+				let ReferenceEntry::FieldRef(field_ref) = value.reference else {
+					panic!("Expected a method reference"); // TODO: Exception and set failure
+				};
+
+				callee_class = cp.get::<Class>(field_ref.class_index)?;
+				(name, descriptor) = unsafe {
+					cp.resolve_entry_with::<NameAndType>(
+						field_ref.name_and_type_index,
+						field_ref.name_and_type,
+					)?
+				};
 			},
 			ReferenceKind::InvokeVirtual
 			| ReferenceKind::NewInvokeSpecial
@@ -488,7 +498,12 @@ impl EntryType for MethodHandle {
 			throw!(@DEFER IllegalArgumentException, "method handles cannot link to class initializer");
 		}
 
-		let member_name = MethodHandleNatives::new_member_name(name, descriptor, callee_class)?;
+		let member_name = MethodHandleNatives::new_member_name(
+			name,
+			descriptor,
+			callee_class,
+			value.reference_kind,
+		)?;
 
 		MethodHandleNatives::resolve_member_name(
 			member_name,
@@ -497,7 +512,8 @@ impl EntryType for MethodHandle {
 			0,
 		)?;
 
-		let ty_arg = Method::method_type_for(invoking_class, descriptor.as_str())?;
+		let ty_arg =
+			classes::java::lang::invoke::MemberName::resolved_type(member_name, invoking_class)?;
 
 		let link_method_handle_constant_method =
 			crate::globals::classes::java_lang_invoke_MethodHandleNatives().resolve_method(

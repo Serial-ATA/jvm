@@ -68,7 +68,7 @@ fn java_home() -> Option<PathBuf> {
 	let grandparent = parent.parent()?;
 	if !grandparent.join("lib").exists() {
 		return None;
-	};
+	}
 
 	Some(grandparent.to_path_buf())
 }

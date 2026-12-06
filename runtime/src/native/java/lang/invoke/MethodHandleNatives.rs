@@ -30,6 +30,7 @@ pub fn new_member_name(
 	name: Symbol,
 	descriptor: Symbol,
 	callee_class: ClassPtr,
+	reference_kind: ReferenceKind,
 ) -> Throws<ClassInstanceRef> {
 	let member_name = ClassInstance::new(globals::classes::java_lang_invoke_MemberName());
 
@@ -41,11 +42,25 @@ pub fn new_member_name(
 		member_name,
 		Reference::class(StringInterner::intern(name)),
 	);
-	// TODO: Not correct for field members
 	classes::java::lang::invoke::MemberName::set_type(
 		member_name,
 		Reference::class(StringInterner::intern(descriptor)),
 	);
+
+	let mut flags = (reference_kind as jint) << MN_REFERENCE_KIND_SHIFT;
+	match reference_kind {
+		ReferenceKind::GetField
+		| ReferenceKind::GetStatic
+		| ReferenceKind::PutField
+		| ReferenceKind::PutStatic => flags |= MN_IS_FIELD,
+		ReferenceKind::InvokeVirtual
+		| ReferenceKind::InvokeStatic
+		| ReferenceKind::InvokeSpecial
+		| ReferenceKind::InvokeInterface => flags |= MN_IS_METHOD,
+		ReferenceKind::NewInvokeSpecial => flags |= MN_IS_CONSTRUCTOR,
+	}
+
+	classes::java::lang::invoke::MemberName::set_flags(member_name, flags);
 
 	Throws::Ok(member_name)
 }
@@ -289,6 +304,7 @@ pub fn resolve_member_name(
 	Throws::Ok(())
 }
 
+#[derive(Copy, Clone)]
 enum FieldOrMethod {
 	Field(&'static Field),
 	Method(&'static Method),
