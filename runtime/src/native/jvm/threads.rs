@@ -153,8 +153,11 @@ pub extern "C" fn JVM_ScopedValueCache(env: JniEnv, _class: JClass) -> JObject {
 }
 
 #[jni_call]
-pub extern "C" fn JVM_SetScopedValueCache(_env: JniEnv, _class: JClass, _cache: JObject) {
-	todo!()
+pub extern "C" fn JVM_SetScopedValueCache(env: JniEnv, _class: JClass, cache: JObject) {
+	let thread = unsafe { env.thread() };
+	let cache = unsafe { cache.to_reference_maybe_null() };
+
+	thread.set_scoped_value_cache(cache);
 }
 
 #[jni_call]

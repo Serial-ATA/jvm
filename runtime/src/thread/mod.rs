@@ -343,8 +343,16 @@ impl JavaThread {
 	///
 	/// See `java.lang.Thread#scopedValueCache`
 	pub fn scoped_value_cache(&self) -> Reference {
-		let ptr = self.scoped_value_cache.load(Ordering::Relaxed);
+		let ptr = self.scoped_value_cache.load(Ordering::SeqCst);
 		unsafe { Reference::from_raw(ptr) }
+	}
+
+	/// Set the `scopedValueCache`
+	///
+	/// See `java.lang.Thread#scopedValueCache`
+	pub fn set_scoped_value_cache(&self, obj: Reference) {
+		self.scoped_value_cache
+			.store(obj.raw_tagged().cast_mut(), Ordering::SeqCst);
 	}
 }
 
