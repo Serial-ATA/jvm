@@ -1,12 +1,14 @@
 //! Utilities for interacting with `java.lang.Thread` instances
 
+use crate::classes::AsClassInstanceRef;
 use crate::objects::instance::Instance;
 use crate::objects::instance::class::ClassInstanceRef;
 use crate::objects::reference::Reference;
+use crate::thread::JavaThread;
 
 use classfile::FieldType;
 use instructions::Operand;
-use jni::sys::jlong;
+use jni::sys::{jboolean, jlong};
 
 /// Value for the `java.lang.Thread$FieldHolder#status` field
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -27,33 +29,69 @@ impl ThreadStatus {
 	const MAX: ThreadStatus = ThreadStatus::Terminated;
 }
 
-pub fn eetop(instance: ClassInstanceRef) -> jlong {
-	instance.get_field_value0(eetop_field_index()).expect_long()
+/// Initialize the `java.lang.Thread` object of the current thread
+pub fn init_current() {
+	let current_thread = JavaThread::current();
+	let obj = current_thread
+		.obj()
+		.expect("current thread object should exist");
+
+	set_eetop(
+		obj.extract_class(),
+		std::ptr::from_ref(current_thread) as jlong,
+	);
+	holder::set_threadStatus(
+		holder(obj.extract_class()).extract_class(),
+		ThreadStatus::Runnable,
+	);
 }
 
-pub fn set_eetop(instance: ClassInstanceRef, value: jlong) {
-	instance.put_field_value0(eetop_field_index(), Operand::Long(value))
+/// Wipe the thread's fields and mark it as terminated
+pub fn terminate(thread: &'static JavaThread) {
+	let obj = thread.obj().expect("thread object should exist");
+
+	set_eetop(obj.extract_class(), 0);
+	holder::set_threadStatus(
+		holder(obj.extract_class()).extract_class(),
+		ThreadStatus::Terminated,
+	);
+}
+
+pub fn eetop<I: AsClassInstanceRef>(this: I) -> jlong {
+	this.as_class_instance_ref()
+		.get_field_value0(eetop_field_index())
+		.expect_long()
+}
+
+pub fn set_eetop<I: AsClassInstanceRef>(this: I, value: jlong) {
+	this.as_class_instance_ref()
+		.put_field_value0(eetop_field_index(), Operand::Long(value))
 }
 
 /// `java.lang.Thread#name` field
-pub fn name(instance: ClassInstanceRef) -> Reference {
-	instance
+pub fn name<I: AsClassInstanceRef>(this: I) -> Reference {
+	this.as_class_instance_ref()
 		.get_field_value0(name_field_index())
 		.expect_reference()
 }
 
-pub fn set_name(instance: ClassInstanceRef, value: ClassInstanceRef) {
-	instance.put_field_value0(
+pub fn set_name<I: AsClassInstanceRef>(this: I, value: ClassInstanceRef) {
+	this.as_class_instance_ref().put_field_value0(
 		name_field_index(),
 		Operand::Reference(Reference::class(value)),
 	)
 }
 
 /// `java.lang.Thread#holder` field
-pub fn holder(instance: ClassInstanceRef) -> Reference {
-	instance
+pub fn holder<I: AsClassInstanceRef>(this: I) -> Reference {
+	this.as_class_instance_ref()
 		.get_field_value0(holder_field_index())
 		.expect_reference()
+}
+
+/// `java.lang.Thread#isDaemon()`
+pub fn isDaemon<I: AsClassInstanceRef>(this: I) -> jboolean {
+	holder::daemon(holder(this).extract_class())
 }
 
 crate::classes::field_module! {
@@ -80,36 +118,43 @@ pub mod holder {
 	use instructions::Operand;
 	use jni::sys::{jint, jlong};
 
-	pub fn stackSize(instance: ClassInstanceRef) -> jlong {
-		instance
+	pub fn stackSize<I: AsClassInstanceRef>(this: I) -> jlong {
+		this.as_class_instance_ref()
 			.get_field_value0(stackSize_field_index())
 			.expect_long()
 	}
 
-	pub fn set_stackSize(instance: ClassInstanceRef, stack_size: jlong) {
-		instance.put_field_value0(stackSize_field_index(), Operand::Long(stack_size));
+	pub fn set_stackSize<I: AsClassInstanceRef>(this: I, stack_size: jlong) {
+		this.as_class_instance_ref()
+			.put_field_value0(stackSize_field_index(), Operand::Long(stack_size));
 	}
 
-	pub fn priority(instance: ClassInstanceRef) -> jint {
-		instance
+	pub fn priority<I: AsClassInstanceRef>(this: I) -> jint {
+		this.as_class_instance_ref()
 			.get_field_value0(priority_field_index())
 			.expect_int()
 	}
 
-	pub fn set_priority(instance: ClassInstanceRef, priority: jint) {
-		instance.put_field_value0(priority_field_index(), Operand::Int(priority));
+	pub fn set_priority<I: AsClassInstanceRef>(this: I, priority: jint) {
+		this.as_class_instance_ref()
+			.put_field_value0(priority_field_index(), Operand::Int(priority));
 	}
 
-	pub fn daemon(instance: ClassInstanceRef) -> bool {
-		instance.get_field_value0(daemon_field_index()).expect_int() != 0
+	pub fn daemon<I: AsClassInstanceRef>(this: I) -> bool {
+		this.as_class_instance_ref()
+			.get_field_value0(daemon_field_index())
+			.expect_int()
+			!= 0
 	}
 
-	pub fn set_daemon(instance: ClassInstanceRef, daemon: bool) {
-		instance.put_field_value0(daemon_field_index(), Operand::Int(jint::from(daemon)));
+	pub fn set_daemon<I: AsClassInstanceRef>(this: I, daemon: bool) {
+		this.as_class_instance_ref()
+			.put_field_value0(daemon_field_index(), Operand::Int(jint::from(daemon)));
 	}
 
-	pub fn threadStatus(instance: ClassInstanceRef) -> ThreadStatus {
-		let value = instance
+	pub fn threadStatus<I: AsClassInstanceRef>(this: I) -> ThreadStatus {
+		let value = this
+			.as_class_instance_ref()
 			.get_field_value0(threadStatus_field_index())
 			.expect_int();
 
@@ -118,8 +163,8 @@ pub mod holder {
 		unsafe { std::mem::transmute(value) }
 	}
 
-	pub fn set_threadStatus(instance: ClassInstanceRef, thread_status: ThreadStatus) {
-		instance.put_field_value0(
+	pub fn set_threadStatus<I: AsClassInstanceRef>(this: I, thread_status: ThreadStatus) {
+		this.as_class_instance_ref().put_field_value0(
 			threadStatus_field_index(),
 			Operand::Int(thread_status as jint),
 		);

@@ -1,5 +1,4 @@
 use crate::classes;
-use crate::classes::java::lang::Thread::ThreadStatus;
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::objects::monitor::MonitorMap;
@@ -37,16 +36,8 @@ pub extern "C" fn JVM_StartThread(_env: JniEnv, this: JObject) {
 		thread_builder = thread_builder.stack_size(stack_size);
 	}
 
-	match thread_builder.finish(true) {
-		Throws::Ok(thread) => {
-			let obj = thread.obj().expect("current thread object should exist");
-			let holder = classes::java::lang::Thread::holder(obj.extract_class());
-			classes::java::lang::Thread::holder::set_threadStatus(
-				holder.extract_class(),
-				ThreadStatus::Runnable,
-			);
-		},
-		Throws::Exception(e) => e.throw(JavaThread::current()),
+	if let Throws::Exception(e) = thread_builder.finish(true) {
+		e.throw(JavaThread::current())
 	}
 }
 

@@ -660,7 +660,7 @@ extern "C" fn copySwapMemory0(
 	elem_size: jlong,
 ) {
 	trait CopySwap: Sized {
-		unsafe fn copy_swap(mut self: *mut Self, dest: *mut Self, bytes: usize) {
+		unsafe fn copy_swap(self: *mut Self, dest: *mut Self, bytes: usize) {
 			let elements = bytes / size_of::<Self>();
 
 			unsafe {

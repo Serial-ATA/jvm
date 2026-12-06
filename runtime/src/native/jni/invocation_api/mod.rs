@@ -36,10 +36,7 @@ pub unsafe extern "system" fn DestroyJavaVM(vm: *mut JavaVM) -> jint {
 
 	let mut env = std::ptr::null_mut();
 	match attach_current_thread_impl(vm, &raw mut env, (&raw mut args).cast(), false) {
-		Ok(thread) => {
-			// Need to manually set the thread here since we aren't calling `JavaThread::start()`
-			JavaThread::set_current_thread(thread);
-
+		Ok(_) => {
 			// TODO: Also need to cleanup daemon threads when supported
 			{
 				JavaThread::current().exit(true)
@@ -233,6 +230,9 @@ fn attach_current_thread_impl(
 		return Err(JNI_ERR);
 	};
 
+	// Need to manually set the thread here since we aren't calling `JavaThread::start()`
+	JavaThread::set_current_thread(thread);
+
 	if thread
 		.attach_thread_obj(
 			name.as_deref(),
@@ -241,14 +241,16 @@ fn attach_current_thread_impl(
 		)
 		.threw_exception()
 	{
+		crate::thread::pool::ThreadPool::terminate(thread);
+
+		// SAFETY: No active references to the thread exist now
+		unsafe { JavaThread::unset_current_thread() };
 		return Err(JNI_ERR);
 	}
 
 	unsafe {
 		*penv = thread.env().raw().cast();
 	}
-
-	thread.start();
 
 	Ok(thread)
 }

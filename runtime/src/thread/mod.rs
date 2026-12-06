@@ -7,7 +7,6 @@ mod hash;
 pub mod pool;
 pub mod stack;
 
-use crate::classes::java::lang::Thread::ThreadStatus;
 use crate::interpreter::Interpreter;
 use crate::logging::info;
 use crate::native::jni::invocation_api::new_env;
@@ -51,6 +50,8 @@ pub enum JavaThreadState {
 	Unwinding = 1,
 	/// In the process of exiting, see [`JavaThread::exit()`]
 	Exiting = 2,
+	/// Thread has finished exiting, see [`JavaThread::exit()`]
+	Terminated = 3,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -231,6 +232,11 @@ impl JavaThread {
 				.unwrap();
 
 			let _ = java_call!(self, run_method, Operand::Reference(obj));
+
+			self.exit(false);
+
+			// SAFETY: No active references to the thread exist now
+			unsafe { JavaThread::unset_current_thread() };
 		});
 		unsafe {
 			*os_thread_ptr = Some(handle);
@@ -299,11 +305,7 @@ impl JavaThread {
 			unimplemented!("jni::AttachCurrentThreadAsDaemon");
 		}
 
-		let holder = classes::java::lang::Thread::holder(obj.extract_class());
-		classes::java::lang::Thread::holder::set_threadStatus(
-			holder.extract_class(),
-			ThreadStatus::Runnable,
-		);
+		classes::java::lang::Thread::init_current();
 
 		Throws::Ok(())
 	}
@@ -391,12 +393,26 @@ impl JavaThread {
 	pub fn state(&self) -> JavaThreadState {
 		// SAFETY: The state is only ever set by `set_state`, which restrict the values to valid
 		//         variants
-		unsafe { std::mem::transmute(self.state.load(Ordering::Relaxed)) }
+		unsafe { std::mem::transmute(self.state.load(Ordering::Acquire)) }
 	}
 
 	/// Set the state of this thread
 	pub fn set_state(&self, state: JavaThreadState) {
-		self.state.store(state as u8, Ordering::Relaxed);
+		self.state.store(state as u8, Ordering::Release);
+	}
+
+	/// Whether this thread has terminated
+	pub fn is_terminated(&self) -> bool {
+		self.state() == JavaThreadState::Terminated
+	}
+
+	/// Whether this thread is a daemon thread
+	pub fn is_daemon(&self) -> bool {
+		let Some(obj) = self.obj() else {
+			return false;
+		};
+
+		classes::java::lang::Thread::isDaemon(obj)
 	}
 
 	pub fn set_remaining_operand(&self, operand: Option<Operand<Reference>>) {
@@ -694,7 +710,8 @@ impl JavaThread {
 
 	pub fn exit(&'static self, destroy_vm: bool) {
 		if destroy_vm {
-			// Nothing special to do in the case of VM destruction for now
+			pool::ThreadPool::wait_for_non_daemon_threads(self);
+			pool::ThreadPool::terminate(self);
 			return;
 		}
 
@@ -730,11 +747,7 @@ impl JavaThread {
 			.expect("exit method should exist");
 		let _result = java_call!(&self, exit_method, Operand::Reference(obj));
 
-		let holder = classes::java::lang::Thread::holder(obj.extract_class());
-		classes::java::lang::Thread::holder::set_threadStatus(
-			holder.extract_class(),
-			ThreadStatus::Terminated,
-		);
+		pool::ThreadPool::terminate(self);
 	}
 }
 

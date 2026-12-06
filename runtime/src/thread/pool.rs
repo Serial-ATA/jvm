@@ -1,14 +1,15 @@
-use super::JavaThread;
+use super::{JavaThread, JavaThreadState};
 use crate::classes;
 use crate::objects::reference::Reference;
 
 use std::cell::SyncUnsafeCell;
 use std::collections::LinkedList;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Condvar, LazyLock, Mutex};
 
 static VM_THREAD_POOL: LazyLock<ThreadPool> = LazyLock::new(|| ThreadPool {
 	list: SyncUnsafeCell::new(LinkedList::new()),
 	write_mutex: Mutex::new(()),
+	exit_condvar: Condvar::new(),
 });
 
 pub struct ThreadPool {
@@ -18,6 +19,10 @@ pub struct ThreadPool {
 	// risk a realloc invalidating a reference.
 	list: SyncUnsafeCell<LinkedList<JavaThread>>,
 	write_mutex: Mutex<()>,
+	// Used for `DestroyJavaVm`:
+	//
+	// "waits until the current thread is the only non-daemon user-level thread"
+	exit_condvar: Condvar,
 }
 
 impl ThreadPool {
@@ -31,10 +36,39 @@ impl ThreadPool {
 		list.back().unwrap()
 	}
 
-	/// Whether `thread` is in this pool
+	/// Mark a thread as terminated
+	pub fn terminate(thread: &'static JavaThread) {
+		let _guard = VM_THREAD_POOL.write_mutex.lock().unwrap();
+		classes::java::lang::Thread::terminate(thread);
+
+		thread.set_state(JavaThreadState::Terminated);
+		VM_THREAD_POOL.exit_condvar.notify_all();
+	}
+
+	/// Block until `current` is the only non-terminated, non-daemon thread remaining in the VM
+	pub fn wait_for_non_daemon_threads(current: &'static JavaThread) {
+		let mut guard = VM_THREAD_POOL.write_mutex.lock().unwrap();
+
+		loop {
+			let list = unsafe { &*VM_THREAD_POOL.list.get() };
+			let has_other_non_daemon = list
+				.iter()
+				.any(|t| !std::ptr::eq(t, current) && !t.is_terminated() && !t.is_daemon());
+
+			if !has_other_non_daemon {
+				break;
+			}
+
+			guard = VM_THREAD_POOL.exit_condvar.wait(guard).unwrap();
+		}
+	}
+
+	/// Whether `thread` is both in the pool and alive
 	pub fn contains(thread: &'static JavaThread) -> bool {
-		let list = unsafe { &mut *VM_THREAD_POOL.list.get() };
-		list.iter().any(|t| t.env == thread.env)
+		let _guard = VM_THREAD_POOL.write_mutex.lock().unwrap();
+		let list = unsafe { &*VM_THREAD_POOL.list.get() };
+		list.iter()
+			.any(|t| t.env == thread.env && !t.is_terminated())
 	}
 
 	/// Find the [`JavaThread`] associated with `obj`
