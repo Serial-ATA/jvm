@@ -5,6 +5,8 @@ mod native;
 use crate::cli::{HelpFlag, VersionFlag};
 use crate::error::{Error, Result};
 
+use std::path::PathBuf;
+
 use jni::error::JniError;
 use jni::java_vm::JavaVm;
 
@@ -55,6 +57,22 @@ pub fn launch() -> Result<i32> {
 		})
 }
 
+/// Attempt to find the JDK home from the exe
+fn java_home() -> Option<PathBuf> {
+	let exe = std::env::current_exe().ok()?;
+
+	let parent = exe
+		.parent()
+		.filter(|parent| parent.file_name().is_some_and(|name| name == "bin"))?;
+
+	let grandparent = parent.parent()?;
+	if !grandparent.join("lib").exists() {
+		return None;
+	};
+
+	Some(grandparent.to_path_buf())
+}
+
 fn main(args: cli::Args) -> Result<i32> {
 	fn exit(vm: JavaVm) -> Result<i32> {
 		// Detaching the main thread also prints the uncaught exception message if there
@@ -81,7 +99,9 @@ fn main(args: cli::Args) -> Result<i32> {
 		};
 	}
 
-	let (vm, env) = native::init_java_vm(args.options)?;
+	let assumed_java_home = java_home();
+
+	let (vm, env) = native::init_java_vm(assumed_java_home, args.options)?;
 
 	let launcher_helper = handle_error!((vm) native::LauncherHelper::new(env));
 

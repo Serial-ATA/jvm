@@ -12,6 +12,7 @@ repository.workspace = true
 jni.workspace = true
 common.workspace = true
 const_format.workspace = true
+platform.workspace = true
 
 [lints]
 workspace = true

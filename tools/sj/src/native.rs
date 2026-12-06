@@ -2,6 +2,7 @@ use crate::cli::JVMOptions;
 use crate::error::{Error, Result};
 
 use std::ops::Deref;
+use std::path::PathBuf;
 
 use common::size::ByteSize;
 use jni::env::JniEnv;
@@ -9,12 +10,26 @@ use jni::error::JniError;
 use jni::java_vm::{JavaVm, VmInitArgs};
 use jni::objects::{JClass, JObjectArray, JValue};
 use jni::sys::{jint, jlong, jsize};
+use platform::{JNI_LIB_PREFIX, JNI_LIB_SUFFIX};
 
 const MAIN_METHOD_SIGNATURE: &str = "([Ljava/lang/String;)V";
 
-pub fn init_java_vm(options: JVMOptions) -> Result<(JavaVm, JniEnv)> {
+pub fn init_java_vm(
+	assumed_java_home: Option<PathBuf>,
+	options: JVMOptions,
+) -> Result<(JavaVm, JniEnv)> {
 	let init_args: VmInitArgs = options.into();
-	Ok(JavaVm::builder().args(init_args).build()?)
+	let mut builder = JavaVm::builder().args(init_args);
+	if let Some(assumed_java_home) = assumed_java_home {
+		builder = builder.jvm_lib_path(
+			assumed_java_home
+				.join("lib")
+				.join("server")
+				.join(format!("{JNI_LIB_PREFIX}jvm{JNI_LIB_SUFFIX}")),
+		);
+	}
+
+	Ok(builder.build()?)
 }
 
 /// Wrapper to force a type to implement `Send`

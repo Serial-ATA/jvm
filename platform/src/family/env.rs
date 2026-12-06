@@ -32,7 +32,7 @@ impl SystemPaths {
 			.get_or_init(|| {
 				let libjvm_path = libjvm_path()?;
 				let boot_library_path = boot_library_path(&libjvm_path)?;
-				let java_home = java_home(&libjvm_path)?;
+				let java_home = java_home(&boot_library_path)?;
 
 				let boot_class_path = boot_class_path(&java_home)?;
 				let extensions_dirs = extensions_dirs(&java_home);
