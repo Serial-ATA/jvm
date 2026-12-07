@@ -321,7 +321,7 @@ impl Header {
 				return hash;
 			}
 
-			let hash = thread.marsaglia_xor_shift_hash() as jint;
+			let hash = thread.next_hash() as jint;
 			if self.set_hash(hash) {
 				return hash;
 			}

@@ -1,5 +1,6 @@
 use super::JavaThread;
 
+/// Thread-specific hashcode generator
 #[derive(Copy, Clone, Debug)]
 pub struct HashState {
 	state_x: u32,
@@ -13,9 +14,10 @@ impl HashState {
 	const INIT_STATE_Z: u32 = 0x8767; // (int)(3579807591LL & 0xffff);
 	const INIT_STATE_W: u32 = 273_326_509;
 
-	pub(super) fn new(seed: u32) -> Self {
+	/// Create a new, randomly seeded `HashState`
+	pub(super) fn new() -> Self {
 		HashState {
-			state_x: seed,
+			state_x: std::random::random(..),
 			state_y: Self::INIT_STATE_Y,
 			state_z: Self::INIT_STATE_Z,
 			state_w: Self::INIT_STATE_W,
@@ -24,7 +26,10 @@ impl HashState {
 }
 
 impl JavaThread {
-	pub fn marsaglia_xor_shift_hash(&self) -> u32 {
+	/// Generate a new hash
+	///
+	/// This is implemented using Marsaglia's shift-xor RNG scheme
+	pub fn next_hash(&self) -> u32 {
 		let hash_state = self.hash_state.get();
 		let mut t = hash_state.state_x;
 		t ^= t << 11;

@@ -7,9 +7,8 @@ use crate::objects::instance::class::ClassInstance;
 use crate::objects::instance::object::Object;
 use crate::objects::reference::Reference;
 use crate::thread::exceptions::{Throws, throw, throw_with_ret};
-
-use crate::logging::warn;
 use crate::thread::pool::ThreadPool;
+
 use ::jni::env::{JniEnv, JniNativeMethod};
 use ::jni::objects::{JArray, JByteArray, JClass, JDoubleArray, JObject, JString, JThrowable};
 use ::jni::sys::{jboolean, jbyte, jchar, jdouble, jfloat, jint, jlong, jshort};

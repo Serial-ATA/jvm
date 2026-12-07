@@ -111,7 +111,6 @@ impl PartialEq for JavaThread {
 impl JavaThread {
 	// Used in `JavaThreadBuilder::finish`
 	fn new(obj: Option<Reference>, stack_size: usize) -> Throws<Self> {
-		let seed = 1;
 		let operand_stack = UnsafeCell::new(ThreadStack::new(stack_size)?);
 
 		Throws::Ok(JavaThread {
@@ -119,7 +118,7 @@ impl JavaThread {
 			obj: UnsafeCell::new(obj),
 			os_thread: OnceLock::new(),
 
-			hash_state: Cell::new(hash::HashState::new(seed)),
+			hash_state: Cell::new(hash::HashState::new()),
 
 			control_flow: UnsafeCell::new(ControlFlow::Continue),
 
