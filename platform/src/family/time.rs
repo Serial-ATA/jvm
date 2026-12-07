@@ -3,7 +3,7 @@ use super::unix::time as imp;
 #[cfg(target_family = "windows")]
 use super::windows::time as imp;
 use std::sync::LazyLock;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 static EPOCH: LazyLock<Instant> = LazyLock::new(Instant::now);
 
@@ -17,11 +17,9 @@ pub fn init() {
 /// The amount of time that has elapsed since [initialization](init)
 ///
 /// NOTE: The returned value is scaled by [`resolution()`]
-pub fn elapsed() -> u64 {
+pub fn elapsed() -> Duration {
 	let now = Instant::now();
 	now.duration_since(*EPOCH)
-		.as_nanos()
-		.saturating_cast::<u64>()
 }
 
 /// The resolution (ticks per second) of the counter

@@ -28,8 +28,16 @@ impl DecoratorWriter<'_> {
 				self.decorator_ctx.widths[decorator as usize].load(Ordering::Relaxed) as usize;
 
 			match decorator {
-				// TODO: uptime tracking
-				LogDecorator::Uptime => write!(tracking_writer, "[]")?,
+				LogDecorator::Uptime => {
+					let uptime = platform::time::elapsed();
+
+					write!(
+						tracking_writer,
+						"[{seconds}.{millis:03}s]",
+						seconds = uptime.as_secs(),
+						millis = uptime.subsec_millis()
+					)?
+				},
 				LogDecorator::Level => write!(tracking_writer, "[{:padding$}]", self.level)?,
 				LogDecorator::Tags => {
 					write!(tracking_writer, "[{:padding$}]", self.tags)?;

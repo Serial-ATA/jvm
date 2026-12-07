@@ -26,7 +26,7 @@ pub unsafe extern "C" fn GetLongAttribute(
 				.saturating_duration_since(SystemTime::UNIX_EPOCH);
 			duration.as_millis() as jlong
 		},
-		LongAttribute::JvmUptimeMs => platform::time::elapsed() as jlong,
+		LongAttribute::JvmUptimeMs => platform::time::elapsed().as_nanos() as jlong,
 		_ => {
 			warn!(TARGETS: (Jni), "unsupported attribute: {attr:?}");
 			-1

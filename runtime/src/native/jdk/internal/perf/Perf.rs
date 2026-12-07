@@ -139,7 +139,7 @@ pub extern "C" fn createByteArray(
 
 #[jni_call]
 pub extern "C" fn highResCounter(_env: JniEnv, _perf: JObject) -> jlong {
-	platform::time::elapsed() as jlong
+	platform::time::elapsed().as_nanos() as jlong
 }
 
 #[jni_call]
