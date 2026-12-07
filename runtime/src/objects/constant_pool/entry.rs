@@ -4,9 +4,8 @@ use crate::objects::constant_pool::cp_types::{InvokeDynamicEntry, MethodEntry};
 use crate::objects::field::Field;
 use crate::objects::reference::Reference;
 use crate::symbols::Symbol;
-use crate::thread::exceptions::{Throws, throw};
+use crate::thread::exceptions::{Exception, Throws, throw};
 
-use std::cell::UnsafeCell;
 use std::sync::Mutex;
 
 use classfile::constant_pool::types::CpEntry;
@@ -30,52 +29,65 @@ pub union ResolvedEntry {
 	pub string: Symbol,
 }
 
+enum ConstantPoolEntryValue {
+	Failed(Exception),
+	Resolved(ResolvedEntry),
+	Pending,
+}
+
 pub(super) struct ConstantPoolEntry {
-	failed: UnsafeCell<bool>,
-	resolved: UnsafeCell<Option<ResolvedEntry>>,
-	_resolution_lock: Mutex<()>,
+	value: Mutex<ConstantPoolEntryValue>,
 }
 
 impl ConstantPoolEntry {
 	pub(super) fn new() -> Self {
 		Self {
-			failed: UnsafeCell::new(false),
-			resolved: UnsafeCell::new(None),
-			_resolution_lock: Mutex::new(()),
+			value: Mutex::new(ConstantPoolEntryValue::Pending),
 		}
 	}
 
-	pub(super) fn resolved<T: cp_types::EntryType>(&self) -> Option<T::Resolved> {
-		self.resolved_field().map(T::resolved_entry)
-	}
-
+	/// Attempt to resolve this entry
+	///
+	/// # Exceptions
+	///
+	/// This will bubble up any exceptions from resolution. Any future interaction with this entry
+	/// (unless overwritten) will produce the same exception.
 	pub(super) fn resolve<T: cp_types::EntryType>(
 		&self,
 		class: ClassPtr,
 		cp: &super::ConstantPool,
 		index: u2,
 	) -> Throws<T::Resolved> {
-		let Ok(_guard) = self._resolution_lock.try_lock() else {
+		let Ok(mut value) = self.value.try_lock() else {
 			throw!(@DEFER VirtualMachineError, "re-entrant resolution")
 		};
 
-		// Some other thread beat us here
-		if let Some(resolved) = self.resolved::<T>() {
-			return Throws::Ok(resolved);
+		match &*value {
+			ConstantPoolEntryValue::Failed(e) => Throws::Exception(e.clone()),
+			ConstantPoolEntryValue::Resolved(resolved) => Throws::Ok(T::resolved_entry(*resolved)),
+			ConstantPoolEntryValue::Pending => match T::resolve(class, cp, index) {
+				Throws::Ok(resolved) => {
+					*value = ConstantPoolEntryValue::Resolved(resolved);
+					Throws::Ok(T::resolved_entry(resolved))
+				},
+				Throws::Exception(e) => {
+					*value = ConstantPoolEntryValue::Failed(e.clone());
+					Throws::Exception(e)
+				},
+			},
 		}
-
-		if self.failed() {
-			panic!("Resolution error"); // TODO: Exception
-		}
-
-		let resolved = T::resolve(class, cp, index)?;
-		unsafe {
-			self.set_resolved(resolved);
-		}
-
-		Throws::Ok(T::resolved_entry(resolved))
 	}
 
+	/// Attempt to overwrite the value in the entry
+	///
+	/// # Safety
+	///
+	/// The caller must ensure that the `value` is well-formed for this entry
+	///
+	/// # Exceptions
+	///
+	/// This will bubble up any exceptions from resolution. Any future interaction with this entry
+	/// (unless overwritten) will produce the same exception.
 	pub(super) unsafe fn resolve_with<T: cp_types::EntryType>(
 		&self,
 		class: ClassPtr,
@@ -83,30 +95,28 @@ impl ConstantPoolEntry {
 		index: u2,
 		value: <T::RawEntryType as CpEntry<'_>>::Entry,
 	) -> Throws<T::Resolved> {
-		// Reset in case something else is in here
-		unsafe { *self.resolved.get() = None }
+		let Ok(mut value_field) = self.value.try_lock() else {
+			throw!(@DEFER VirtualMachineError, "re-entrant resolution")
+		};
 
-		let resolved = T::resolve_with(class, cp, index, value)?;
-		unsafe {
-			self.set_resolved(resolved);
+		match T::resolve_with(class, cp, index, value) {
+			Throws::Ok(resolved) => {
+				*value_field = ConstantPoolEntryValue::Resolved(resolved);
+				Throws::Ok(T::resolved_entry(resolved))
+			},
+			Throws::Exception(e) => {
+				*value_field = ConstantPoolEntryValue::Failed(e.clone());
+				Throws::Exception(e)
+			},
 		}
-
-		Throws::Ok(T::resolved_entry(resolved))
 	}
 
+	/// Set a new value for this entry
+	///
+	/// # Safety
+	///
+	/// The caller must ensure that the `resolved` type matches the expected type of this entry.
 	pub(super) unsafe fn set_resolved(&self, resolved: ResolvedEntry) {
-		unsafe { *self.resolved.get() = Some(resolved) };
-	}
-
-	fn set_failed(&self) {
-		unsafe { *self.failed.get() = true };
-	}
-
-	fn failed(&self) -> bool {
-		unsafe { *self.failed.get() }
-	}
-
-	fn resolved_field(&self) -> Option<ResolvedEntry> {
-		unsafe { *self.resolved.get() }
+		*self.value.lock().unwrap() = ConstantPoolEntryValue::Resolved(resolved);
 	}
 }

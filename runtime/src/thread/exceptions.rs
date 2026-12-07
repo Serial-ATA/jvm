@@ -266,7 +266,7 @@ impl ExceptionKind {
 	}
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Exception {
 	kind: ExceptionKind,
 	message: Option<String>,

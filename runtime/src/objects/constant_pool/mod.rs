@@ -50,10 +50,6 @@ impl ConstantPool {
 	/// See [`ConstantPool`] for notes on resolution.
 	pub fn get<T: cp_types::EntryType>(&self, index: u2) -> Throws<T::Resolved> {
 		let entry = &self.entries[index as usize];
-		if let Some(resolved) = entry.resolved::<T>() {
-			return Throws::Ok(resolved);
-		}
-
 		entry.resolve::<T>(self.class, self, index)
 	}
 
