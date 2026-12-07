@@ -24,6 +24,7 @@ use crate::thread::stack::{ThreadStack, ThreadStackHandle};
 use crate::{classes, enabled, globals, java_call};
 
 use std::cell::{Cell, UnsafeCell};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicIsize, AtomicPtr, AtomicU8, Ordering};
 use std::thread::JoinHandle;
 
@@ -65,7 +66,7 @@ pub enum ControlFlow {
 pub struct JavaThread {
 	env: JNIEnv,
 	obj: UnsafeCell<Option<Reference>>,
-	os_thread: UnsafeCell<Option<JoinHandle<()>>>,
+	os_thread: OnceLock<JoinHandle<()>>,
 
 	hash_state: Cell<hash::HashState>,
 
@@ -116,7 +117,7 @@ impl JavaThread {
 		Throws::Ok(JavaThread {
 			env: unsafe { new_env() },
 			obj: UnsafeCell::new(obj),
-			os_thread: UnsafeCell::new(None),
+			os_thread: OnceLock::new(),
 
 			hash_state: Cell::new(hash::HashState::new(seed)),
 
@@ -219,7 +220,6 @@ impl JavaThread {
 	/// This is used in [`JavaThreadBuilder::finish()`], which is called from the
 	/// JNI `AttachCurrentThread`. The `main` thread does NOT ever call this.
 	pub(crate) fn start(&'static self) {
-		let os_thread_ptr = self.os_thread.get();
 		let handle = std::thread::spawn(move || {
 			JavaThread::set_current_thread(self);
 
@@ -238,9 +238,8 @@ impl JavaThread {
 			// SAFETY: No active references to the thread exist now
 			unsafe { JavaThread::unset_current_thread() };
 		});
-		unsafe {
-			*os_thread_ptr = Some(handle);
-		}
+
+		self.os_thread.set(handle).expect("should only be set once");
 	}
 
 	/// Allocates a new `java.lang.Thread` for this `JavaThread`
@@ -368,6 +367,13 @@ impl JavaThread {
 				std::ptr::from_ref(self).add(core::mem::offset_of!(JavaThread, env)) as _,
 			)
 		}
+	}
+
+	/// Get the handle to this thread's OS thread, if it was [`start()`]ed
+	///
+	/// [`start()`]: Self::start
+	pub fn handle(&self) -> Option<std::thread::Thread> {
+		self.os_thread.get().map(|handle| handle.thread().clone())
 	}
 
 	/// Get the frame stack for this thread

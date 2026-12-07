@@ -8,17 +8,19 @@ use crate::objects::instance::object::Object;
 use crate::objects::reference::Reference;
 use crate::thread::exceptions::{Throws, throw, throw_with_ret};
 
-use std::alloc::{AllocError, Layout};
-use std::marker::PhantomData;
-use std::ptr::NonNull;
-use std::sync::atomic::Ordering;
-
+use crate::logging::warn;
+use crate::thread::pool::ThreadPool;
 use ::jni::env::{JniEnv, JniNativeMethod};
 use ::jni::objects::{JArray, JByteArray, JClass, JDoubleArray, JObject, JString, JThrowable};
 use ::jni::sys::{jboolean, jbyte, jchar, jdouble, jfloat, jint, jlong, jshort};
 use classfile::accessflags::FieldAccessFlags;
 use common::atomic::{Atomic, AtomicCounterpart};
 use native_macros::jni_call;
+use std::alloc::{AllocError, Layout};
+use std::marker::PhantomData;
+use std::ptr::NonNull;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 /// Wrapper for unsafe operations
 ///
@@ -491,19 +493,50 @@ extern "C" fn putFlatValue(
 extern "C" fn unpark(
 	_env: JniEnv,
 	_this: JObject, // jdk.internal.misc.Unsafe
-	_thread: JObject,
+	thread: JObject,
 ) {
-	unimplemented!("jdk.internal.misc.Unsafe#unpark")
+	let Some(thread_obj) = (unsafe { thread.to_reference() }) else {
+		return;
+	};
+
+	let Some(thread) = ThreadPool::find_from_obj(thread_obj) else {
+		return;
+	};
+
+	let Some(handle) = thread.handle() else {
+		return;
+	};
+
+	handle.unpark();
 }
 
 #[jni_call]
 extern "C" fn park(
 	_env: JniEnv,
 	_this: JObject, // jdk.internal.misc.Unsafe
-	_is_absolute: jboolean,
-	_time: jlong,
+	is_absolute: jboolean,
+	time: jlong,
 ) {
-	unimplemented!("jdk.internal.misc.Unsafe#park")
+	if time < 0 || is_absolute && time == 0 {
+		return; // Nothing to do
+	}
+
+	if !is_absolute && time == 0 {
+		std::thread::park(); // Indefinite
+		return;
+	}
+
+	// From `jdk.internal.misc.Unsafe#park()`:
+	//
+	// > the given time nanoseconds have elapsed, or if absolute, the given deadline in milliseconds
+	// > since Epoch has passed
+	let timeout = if is_absolute {
+		platform::time::elapsed().saturating_sub(Duration::from_millis(time as u64))
+	} else {
+		Duration::from_nanos(time as u64)
+	};
+
+	std::thread::park_timeout(timeout);
 }
 
 #[jni_call]
