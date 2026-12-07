@@ -94,9 +94,13 @@ def copy_from_boot_jdk(
     boot_jdk_libs = boot_jdk.joinpath("lib")
     for entry in os.listdir(boot_jdk_libs):
         path = boot_jdk_libs.joinpath(entry)
-        if not path.is_file():
+        if path.is_dir():
+            if path.name == variant:
+                continue
+
+            shutil.copytree(path, LIB_DIR.joinpath(path.name), dirs_exist_ok=True)
             continue
-        if path.name.endswith(LIBRARY_SUFFIX) or path.name == "tzdb.dat":
+        elif path.is_file():
             shutil.copy(path, LIB_DIR)
 
     # JDK config files
