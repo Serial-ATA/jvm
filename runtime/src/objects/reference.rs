@@ -244,10 +244,7 @@ impl Object for Reference {
 	}
 
 	fn raw(&self) -> *mut () {
-		panic!(
-			"The raw address of `References` can't be fetched. See `Reference::raw_tagged()` \
-			 instead."
-		)
+		self.addr()
 	}
 
 	fn field_base(&self) -> *mut u8 {

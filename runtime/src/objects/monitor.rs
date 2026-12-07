@@ -2,67 +2,48 @@ use crate::objects::instance::object::Object;
 use crate::thread::JavaThread;
 use crate::thread::exceptions::{Throws, throw};
 
-use jni::sys::jint;
-use std::cell::{Cell, SyncUnsafeCell, UnsafeCell};
 use std::collections::HashMap;
 use std::fmt::Debug;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Condvar, LazyLock, Mutex, ReentrantLock, ReentrantLockGuard};
+use std::sync::{Condvar, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 
+/// A map of all currently alive monitors
 pub struct MonitorMap {
-	// A list of all currently alive monitors.
-	//
-	// This is a `LinkedList`, as reads will do a lifetime-extension, and are not guarded. We cannot
-	// risk a realloc invalidating a reference.
-	list: SyncUnsafeCell<HashMap<jint, &'static Monitor>>,
-	write_mutex: Mutex<()>,
+	// Object hashcode -> `Monitor`
+	map: Mutex<HashMap<usize, &'static Monitor>>,
 }
 
 static MONITOR_MAP: LazyLock<MonitorMap> = LazyLock::new(|| MonitorMap {
-	list: SyncUnsafeCell::new(HashMap::new()),
-	write_mutex: Mutex::new(()),
+	map: Mutex::new(HashMap::new()),
 });
 
 impl MonitorMap {
-	fn add(hash: jint) -> &'static Monitor {
-		let _guard = MONITOR_MAP.write_mutex.lock().unwrap();
-
-		let monitor = Box::leak(Box::new(Monitor::new()));
-
-		let list = unsafe { &mut *MONITOR_MAP.list.get() };
-		list.insert(hash, monitor);
-
-		monitor
-	}
-
-	fn find_by_hash(hash: jint) -> Option<&'static Monitor> {
-		let list = unsafe { &*MONITOR_MAP.list.get() };
-		list.get(&hash).map(|x| &**x)
-	}
-
 	/// Find a monitor for the given object
 	///
 	/// See also: [`MonitorMap::find_or_add()`]
-	pub fn find<O: Object>(obj: &O, thread: &'static JavaThread) -> Option<&'static Monitor> {
-		let hash = obj.hash(thread);
-		Self::find_by_hash(hash)
+	pub fn find<O: Object>(obj: &O, _thread: &'static JavaThread) -> Option<&'static Monitor> {
+		let addr = obj.raw().addr();
+		let map = MONITOR_MAP.map.lock().unwrap();
+		map.get(&addr).copied()
 	}
 
 	/// Find a monitor for the given object or create one if it doesn't exist
 	///
 	/// See also: [`MonitorMap::find()`]
-	pub fn find_or_add<O: Object>(obj: &O, thread: &'static JavaThread) -> &'static Monitor {
-		let hash = obj.hash(thread);
-
-		match Self::find_by_hash(hash) {
-			Some(cl) => cl,
-			None => Self::add(hash),
-		}
+	pub fn find_or_add<O: Object>(obj: &O, _thread: &'static JavaThread) -> &'static Monitor {
+		let addr = obj.raw().addr();
+		let mut map = MONITOR_MAP.map.lock().unwrap();
+		*map.entry(addr)
+			.or_insert_with(|| Box::leak(Box::new(Monitor::new())))
 	}
 }
 
-type OwnerGuard<'a> = ReentrantLockGuard<'a, Cell<Option<&'static JavaThread>>>;
+struct MonitorState {
+	/// The current owner of the monitor (if any)
+	owner: Option<&'static JavaThread>,
+	/// The number of time the monitor was entered by the owner
+	count: usize,
+}
 
 /// An object instance monitor, used for synchronization
 ///
@@ -79,12 +60,9 @@ type OwnerGuard<'a> = ReentrantLockGuard<'a, Cell<Option<&'static JavaThread>>>;
 ///     * Yes - This thread blocks, waiting for the count to be zero
 ///     * No - This thread becomes the owner, and the count is 1
 pub struct Monitor {
-	owner: ReentrantLock<Cell<Option<&'static JavaThread>>>,
-	// Always hold 1 live reference to the owner guard
-	_owner_guard: UnsafeCell<Option<OwnerGuard<'static>>>,
-	count: AtomicUsize,
-	_notify_lock: Mutex<()>,
-	_cond: Condvar,
+	state: Mutex<MonitorState>,
+	enter_cond: Condvar,
+	wait_cond: Condvar,
 }
 
 // SAFETY: The `Monitor` handles locking internally
@@ -93,8 +71,9 @@ unsafe impl Sync for Monitor {}
 
 impl Debug for Monitor {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		let count = self.state.try_lock().ok().map(|s| s.count);
 		f.debug_struct("Monitor")
-			.field("count", &self.count)
+			.field("count", &count)
 			.finish_non_exhaustive()
 	}
 }
@@ -103,42 +82,46 @@ impl Monitor {
 	/// Create a new `Monitor`
 	pub fn new() -> Monitor {
 		Self {
-			owner: ReentrantLock::new(Cell::new(None)),
-			_owner_guard: UnsafeCell::new(None),
-			count: AtomicUsize::new(0),
-			_notify_lock: Mutex::new(()),
-			_cond: Condvar::new(),
+			state: Mutex::new(MonitorState {
+				owner: None,
+				count: 0,
+			}),
+			enter_cond: Condvar::new(),
+			wait_cond: Condvar::new(),
 		}
 	}
 
 	/// Get the current owner of this monitor, if there is one
 	pub fn owner(&self) -> Option<&'static JavaThread> {
-		self.owner.lock().get()
+		self.state.lock().unwrap().owner
 	}
 
 	/// Enter a monitor
 	///
 	/// This will block if another thread owns this monitor.
 	pub fn enter(&self, thread: &'static JavaThread) {
-		let owner = self.owner.lock();
+		let mut state = self.state.lock().unwrap();
 
-		// sanity
-		assert!(owner.get() == Some(thread) || owner.get().is_none());
+		while let Some(owner) = state.owner {
+			if owner == thread {
+				state.count += 1;
+				return;
+			}
 
-		if owner.get().is_none() {
-			owner.set(Some(thread));
-			self.count.store(1, Ordering::SeqCst);
-			unsafe { self.set_guard(owner) };
-			return;
+			state = self.enter_cond.wait(state).unwrap();
 		}
 
-		if owner.get() == Some(thread) {
-			self.count.fetch_add(1, Ordering::Acquire);
-			return;
-		}
+		self.do_enter(thread, 1, &mut state);
+	}
 
-		self.count.store(1, Ordering::SeqCst);
-		unsafe { self.set_guard(owner) };
+	fn do_enter(
+		&self,
+		thread: &'static JavaThread,
+		count: usize,
+		state: &mut MutexGuard<'_, MonitorState>,
+	) {
+		state.owner = Some(thread);
+		state.count = count;
 	}
 
 	/// Exit a monitor
@@ -147,90 +130,89 @@ impl Monitor {
 	///
 	/// This will decrement the count for the owner thread, dropping the lock if it is the last entry.
 	pub fn exit(&self, thread: &'static JavaThread) {
-		let Some(owner) = self.owner.try_lock() else {
+		let mut state = self.state.lock().unwrap();
+		if state.owner != Some(thread) {
 			return;
-		};
+		}
 
-		// sanity
-		assert!(owner.get() == Some(thread));
-
-		let count = self.count.fetch_sub(1, Ordering::Acquire);
-		if count == 1 {
-			// We are the last holder
-			owner.set(None);
-			unsafe { self.drop_guard() }
+		debug_assert!(state.count > 0);
+		state.count -= 1;
+		if state.count == 0 {
+			state.owner = None;
+			self.enter_cond.notify_one();
 		}
 	}
 
 	/// Notify one of the blocked threads that the `Monitor` is available
 	pub fn notify(&self, thread: &'static JavaThread) -> Throws<()> {
-		self.verify_current_thread_owner(thread)?;
+		let state = self.state.lock().unwrap();
+		self.verify_current_thread_owner(thread, &state)?;
 
-		self._cond.notify_one();
+		self.wait_cond.notify_one();
 		Throws::Ok(())
 	}
 
 	/// Notify all blocked threads that the `Monitor` is available
 	pub fn notify_all(&self, thread: &'static JavaThread) -> Throws<()> {
-		self.verify_current_thread_owner(thread)?;
+		let state = self.state.lock().unwrap();
+		self.verify_current_thread_owner(thread, &state)?;
 
-		self._cond.notify_all();
+		self.wait_cond.notify_all();
 		Throws::Ok(())
 	}
 
 	/// Wait `timeout` millis for the `Monitor` to become available
 	pub fn wait(&self, thread: &'static JavaThread, timeout: Option<Duration>) -> Throws<()> {
-		self.verify_current_thread_owner(thread)?;
+		// Docs from `java.lang.Object#wait`:
 
-		let count = self.count.swap(0, Ordering::Relaxed);
-		let owner = self.owner.lock().take().expect("should exist");
+		let mut state = self.state.lock().unwrap();
 
-		let guard = self._notify_lock.lock().unwrap();
-		match timeout {
-			Some(timeout) => {
-				drop(self._cond.wait_timeout(guard, timeout).unwrap());
-			},
-			None => {
-				drop(self._cond.wait(guard).unwrap());
-			},
+		// The current thread must own this object's monitor lock
+		self.verify_current_thread_owner(thread, &state)?;
+
+		// This method causes the current thread (referred to here as `T`) to place itself in the
+		// wait set for this object and then to relinquish any and all synchronization claims on
+		// this object.
+		let original_count = state.count;
+		state.owner = None;
+		state.count = 0;
+		self.enter_cond.notify_one();
+
+		// Thread `T` then becomes disabled for thread scheduling purposes and lies dormant until
+		// one of the following occurs:
+		state = match timeout {
+			// * The specified amount of real time has elapsed, more or less
+			Some(timeout) => self.wait_cond.wait_timeout(state, timeout).unwrap().0,
+			// * Some other thread invokes the `notify` method for this object and thread `T` happens
+			//   to be arbitrarily chosen as the thread to be awakened.
+			// * Some other thread invokes the `notifyAll` method for this object.
+			None => self.wait_cond.wait(state).unwrap(),
+		};
+
+		// The thread `T` is then removed from the wait set for this object and re-enabled for thread
+		// scheduling. It competes in the usual manner with other threads for the right to synchronize
+		// on the object
+		while state.owner.is_some() {
+			state = self.enter_cond.wait(state).unwrap();
 		}
 
-		self.count.store(count, Ordering::Relaxed);
-		self.owner.lock().replace(Some(owner));
+		// once it has regained control of the object, all its synchronization claims on the object
+		// are restored to the status quo ante - that is, to the situation as of the time that the
+		// `wait` method was invoked.
+		self.do_enter(thread, original_count, &mut state);
 
 		Throws::Ok(())
 	}
 
-	fn verify_current_thread_owner(&self, thread: &'static JavaThread) -> Throws<()> {
-		let current_thread_is_owner = self
-			.owner
-			.try_lock()
-			.is_some_and(|t| t.get() == Some(thread));
-
-		if !current_thread_is_owner {
+	fn verify_current_thread_owner(
+		&self,
+		thread: &'static JavaThread,
+		state: &MutexGuard<'_, MonitorState>,
+	) -> Throws<()> {
+		if state.owner != Some(thread) {
 			throw!(@DEFER IllegalMonitorStateException, "current thread is not owner");
 		}
 
 		Throws::Ok(())
-	}
-
-	unsafe fn set_guard(&self, guard: OwnerGuard<'_>) {
-		// SAFETY: The lifetime extension is fine, since the guard is never
-		//         used outside of the `Monitor` itself
-		unsafe {
-			*self._owner_guard.get() = Some(core::mem::transmute::<
-				OwnerGuard<'_>,
-				OwnerGuard<'static>,
-			>(guard));
-		}
-	}
-
-	/// Drop the current thread's mutex guard
-	///
-	/// # Safety
-	///
-	/// The caller **must** ensure that the thread has given the guard up
-	unsafe fn drop_guard(&self) {
-		let _ = unsafe { &mut *self._owner_guard.get() }.take();
 	}
 }
