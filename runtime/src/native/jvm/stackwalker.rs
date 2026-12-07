@@ -1,18 +1,23 @@
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
-use crate::objects::instance::array::Array;
+use crate::objects::instance::array::{Array, ObjectArrayInstanceRef};
 use crate::symbols::sym;
-use crate::thread::exceptions::{Throws, handle_exception, throw_with_ret};
+use crate::thread::exceptions::{Throws, handle_exception, throw, throw_with_ret};
 use crate::{classes, globals, java_call};
 
+use std::iter::Peekable;
 use std::mem::DropGuard;
 use std::ops::BitAnd;
 
+use crate::objects::reference::Reference;
+use crate::thread::frame::stack::VisibleStackFrame;
 use ::jni::env::JniEnv;
 use ::jni::objects::{JObject, JObjectArray};
 use ::jni::sys::{jint, jlong};
 use instructions::Operand;
 use native_macros::jni_call;
+
+type StackFramesIter<'a> = Peekable<Box<dyn Iterator<Item = VisibleStackFrame<'a>> + 'a>>;
 
 #[derive(Copy, Clone)]
 struct Mode(jint);
@@ -65,9 +70,11 @@ pub extern "C" fn JVM_CallStackWalk(
 ) -> JObject {
 	let thread = unsafe { env.thread() };
 
-	let Some(stack_stream) = (unsafe { stack_stream.to_reference() }) else {
-		throw_with_ret!(JObject::null(), thread, NullPointerException);
-	};
+	let (stack_stream, mode, frames) = handle_exception!(
+		JObject::null(),
+		thread,
+		validate_stack_walk_args(stack_stream, mode, buffer_size, frames)
+	);
 
 	let _cont_scope = unsafe { cont_scope.to_reference_maybe_null() };
 	let cont = unsafe { cont.to_reference_maybe_null() };
@@ -81,29 +88,6 @@ pub extern "C" fn JVM_CallStackWalk(
 		);
 	}
 
-	let Some(frames) = (unsafe { frames.to_reference() }) else {
-		throw_with_ret!(JObject::null(), thread, NullPointerException);
-	};
-
-	let frames = frames.extract_object_array();
-	if (frames.len() as jint) < buffer_size {
-		throw_with_ret!(
-			JObject::null(),
-			thread,
-			IllegalArgumentException,
-			"not enough space in buffer"
-		);
-	}
-
-	let Ok(mode) = Mode::try_from(mode) else {
-		throw_with_ret!(JObject::null(), thread, IllegalArgumentException);
-	};
-
-	if mode & Mode::FILL_LIVE_STACK_FRAMES != 0 {
-		// TODO
-		throw_with_ret!(JObject::null(), thread, UnsupportedOperationException);
-	}
-
 	let stack_walker = globals::classes::java_lang_StackWalker();
 	let abstract_stack_walker =
 		globals::classes::java_lang_StackStreamFactory_AbstractStackWalker();
@@ -112,54 +96,30 @@ pub extern "C" fn JVM_CallStackWalk(
 		.resolve_method(sym!(doStackWalk), sym!(doStackWalkSignature))
 		.expect("should resolve");
 
-	let stack_frames_iter = Box::leak(Box::new(
+	let stack_frames_iter: Box<dyn Iterator<Item = VisibleStackFrame<'_>> + '_> = Box::new(
 		thread
 			.frame_stack()
 			.iter()
 			.rev()
-			.filter(|f| {
+			.filter(move |f| {
 				// Drop any stackwalker frames
 				f.method().class() != stack_walker && f.method().class() != abstract_stack_walker
 			})
 			.skip(skip_frames as usize),
-	));
+	);
+	let stack_frames_iter = Box::leak(Box::new(stack_frames_iter.peekable()));
 
 	let mut stack_frames = DropGuard::new(stack_frames_iter, |stack_frames_iter| {
 		let _ = unsafe { Box::from_raw(stack_frames_iter) };
 	});
 
-	let mut end_index = start_index;
-	for (index, frame) in stack_frames.enumerate() {
-		if frame.method().is_hidden() && mode & Mode::SHOW_HIDDEN_FRAMES == 0 {
-			continue;
-		}
+	let total_frames = handle_exception!(
+		JObject::null(),
+		thread,
+		init_frames(&mut **stack_frames, start_index, buffer_size, mode, frames)
+	);
 
-		let stack_frame = handle_exception!(
-			JObject::null(),
-			thread,
-			frames.array_get(start_index + index as jint)
-		);
-		if mode & Mode::CLASS_INFO_ONLY > 0 {
-			classes::java::lang::ClassFrameInfo::init(
-				stack_frame.extract_class(),
-				frame.method(),
-				classes::java::lang::ClassFrameInfo::FrameInfoTarget::Class,
-			);
-		} else {
-			classes::java::lang::StackFrameInfo::init(
-				stack_frame.extract_class(),
-				frame.method(),
-				frame.bci().unwrap_or(0) as jint,
-			);
-		}
-
-		end_index += 1;
-		if end_index >= buffer_size {
-			break;
-		}
-	}
-
-	let total_frames = end_index - start_index;
+	let end_index = start_index + total_frames;
 	let Throws::Ok(Some(ret)) = java_call!(
 		thread,
 		do_stack_walk,
@@ -179,16 +139,43 @@ pub extern "C" fn JVM_CallStackWalk(
 
 #[jni_call]
 pub extern "C" fn JVM_MoreStackWalk(
-	_env: JniEnv,
-	_stack_stream: JObject,
-	_mode: jint,
-	_anchor: jlong,
-	_last_batch_count: jint,
-	_buffer_size: jint,
-	_start_index: jint,
-	_frames: JObjectArray,
+	env: JniEnv,
+	stack_stream: JObject,
+	mode: jint,
+	anchor: jlong,
+	last_batch_count: jint,
+	buffer_size: jint,
+	start_index: jint,
+	frames: JObjectArray,
 ) -> jint {
-	todo!()
+	let thread = unsafe { env.thread() };
+
+	let (_stack_stream, mode, frames) = handle_exception!(
+		0,
+		thread,
+		validate_stack_walk_args(stack_stream, mode, buffer_size, frames)
+	);
+
+	let stack_frames_ptr = anchor as *mut StackFramesIter<'_>;
+	let stack_frames = unsafe { &mut *stack_frames_ptr };
+
+	if stack_frames.peek().is_none() {
+		return 0;
+	}
+
+	if last_batch_count > 0 {
+		let _ = stack_frames.next();
+	}
+
+	if stack_frames.peek().is_some() {
+		return handle_exception!(
+			0,
+			thread,
+			init_frames(stack_frames, start_index, buffer_size, mode, frames)
+		);
+	}
+
+	0
 }
 
 #[jni_call]
@@ -200,4 +187,77 @@ pub extern "C" fn JVM_SetStackWalkContinuation(
 	_cont: JObject,
 ) {
 	todo!()
+}
+
+fn validate_stack_walk_args(
+	stack_stream: JObject,
+	mode: jint,
+	buffer_size: jint,
+	frames: JObjectArray,
+) -> Throws<(Reference, Mode, ObjectArrayInstanceRef)> {
+	let Some(stack_stream) = (unsafe { stack_stream.to_reference() }) else {
+		throw!(@DEFER NullPointerException);
+	};
+
+	let Ok(mode) = Mode::try_from(mode) else {
+		throw!(@DEFER IllegalArgumentException);
+	};
+
+	if mode & Mode::FILL_LIVE_STACK_FRAMES != 0 {
+		// TODO
+		throw!(@DEFER UnsupportedOperationException);
+	}
+
+	let Some(frames) = (unsafe { frames.to_reference() }) else {
+		throw!(@DEFER NullPointerException);
+	};
+
+	let frames = frames.extract_object_array();
+	if (frames.len() as jint) < buffer_size {
+		throw!(@DEFER
+			IllegalArgumentException,
+			"not enough space in buffer"
+		);
+	}
+
+	Throws::Ok((stack_stream, mode, frames))
+}
+
+fn init_frames<'a>(
+	stack_frames: impl Iterator<Item = VisibleStackFrame<'a>>,
+	start_index: jint,
+	buffer_size: jint,
+	mode: Mode,
+	frames: ObjectArrayInstanceRef,
+) -> Throws<jint> {
+	let mut relative_index = 0;
+	let mut end_index = start_index;
+	for frame in stack_frames {
+		if frame.method().is_hidden() && mode & Mode::SHOW_HIDDEN_FRAMES == 0 {
+			continue;
+		}
+
+		let stack_frame = frames.array_get(start_index + relative_index)?;
+		if mode & Mode::CLASS_INFO_ONLY > 0 {
+			classes::java::lang::ClassFrameInfo::init(
+				stack_frame.extract_class(),
+				frame.method(),
+				classes::java::lang::ClassFrameInfo::FrameInfoTarget::Class,
+			);
+		} else {
+			classes::java::lang::StackFrameInfo::init(
+				stack_frame.extract_class(),
+				frame.method(),
+				frame.bci().unwrap_or(0) as jint,
+			);
+		}
+
+		relative_index += 1;
+		end_index += 1;
+		if end_index >= buffer_size {
+			break;
+		}
+	}
+
+	Throws::Ok(end_index - start_index)
 }
