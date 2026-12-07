@@ -85,7 +85,6 @@ pub(super) fn print_version(env: JniEnv, use_stderr: bool) -> Result<()> {
 }
 
 pub enum LaunchMode {
-	Unknown = 0,
 	Class = 1,
 	Jar = 2,
 	Module = 3,

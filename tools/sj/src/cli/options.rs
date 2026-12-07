@@ -1,39 +1,112 @@
 use super::{Args, HelpFlag, LaunchTarget, VersionFlag};
 use crate::error::Error;
 
-use common::size::ByteSize;
 use std::iter::Peekable;
 use std::str::FromStr;
 use std::sync::LazyLock;
 
-pub trait CliOption: Send + Sync + 'static {
-	/// Whether the option's name can contain multiple parts
-	///
-	/// Hotspot-style extra options can contain multiple parts (e.g., `-XshowSettings`/`-XshowSettings:all`/...).
-	///
-	/// If this is true, we'll just treat the [`variants`](Self::variants()) as prefixes, rather than
-	/// absolute strings.
-	fn multipart(&self) -> bool {
-		false
+use common::size::ByteSize;
+
+#[derive(Copy, Clone)]
+enum OptionStyle {
+	Normal,
+	/// Long style (e.g., `--module`) with an optional `=`
+	LongWithEquals,
+	/// Hotspot-style multipart extra options (e.g., `-XshowSettings`/`-XshowSettings:all`/...)
+	Multipart,
+}
+
+#[derive(Copy, Clone)]
+pub struct OptionVariant {
+	value: &'static str,
+	style: OptionStyle,
+}
+
+impl OptionVariant {
+	const fn simple(value: &'static str) -> Self {
+		Self {
+			value,
+			style: OptionStyle::Normal,
+		}
 	}
 
+	const fn long_with_equals(value: &'static str) -> Self {
+		Self {
+			value,
+			style: OptionStyle::LongWithEquals,
+		}
+	}
+
+	const fn multipart(value: &'static str) -> Self {
+		Self {
+			value,
+			style: OptionStyle::Multipart,
+		}
+	}
+
+	fn matches(&self, variant: &str) -> bool {
+		match self.style {
+			OptionStyle::Normal => self.value == variant,
+			OptionStyle::LongWithEquals | OptionStyle::Multipart => variant.starts_with(self.value),
+		}
+	}
+}
+
+/// The matched option variant and value
+pub struct OptionForm {
+	variant: OptionVariant,
+	/// The value the matched the variant
+	value: String,
+}
+
+impl OptionForm {
+	/// Attempt to get the value associated with this option
+	///
+	/// This supports the following forms:
+	///
+	/// * `-opt value`
+	/// * `--opt value`
+	/// * `--opt=value`
+	fn derive_value(&self, cli_args: &mut Peekable<std::vec::IntoIter<String>>) -> Option<String> {
+		match self.variant.style {
+			OptionStyle::Normal => {},
+			OptionStyle::LongWithEquals => {
+				let remainder = self
+					.value
+					.strip_prefix(self.variant.value)
+					.expect("should match");
+				if let Some(value) = remainder.strip_prefix('=') {
+					return Some(value.to_string());
+				}
+			},
+			OptionStyle::Multipart => unreachable!("should not be called on multipart options"),
+		}
+
+		cli_args.next()
+	}
+}
+
+pub trait CliOption: Send + Sync + 'static {
 	/// All possible variants of this flag (long and short)
-	fn variants(&self) -> &'static [&'static str];
+	fn variants(&self) -> &'static [OptionVariant];
 
 	/// Returns the variable name describing the type of value this flag accepts.
 	///
 	/// For example, the `--class-path` options has its variable name set to "<class search path of directories and zip/jar files>".
 	///
-	/// By default this returns `None`.
+	/// By default, this returns `None`.
+	#[expect(unused, reason = "the help string isn't generated yet")]
 	fn doc_variable(&self) -> Option<&'static str> {
 		None
 	}
 
 	/// A short documentation string describing what this flag does
+	#[expect(unused, reason = "the help string isn't generated yet")]
 	fn doc_short(&self) -> &'static str;
 
 	/// A longer documentation string describing in full detail what this flag does. By default, this
 	/// is the same as [`Self::doc_short()`].
+	#[expect(unused, reason = "the help string isn't generated yet")]
 	fn doc_long(&self) -> &'static str {
 		self.doc_short()
 	}
@@ -48,7 +121,7 @@ pub trait CliOption: Send + Sync + 'static {
 	/// This has access to the remaining args as well as the variant from [`Self::variants()`] that was used.
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error>;
@@ -59,17 +132,24 @@ pub struct Options {
 }
 
 impl Options {
-	pub fn find(&self, opt: &str) -> Option<&dyn CliOption> {
+	pub fn find(&self, value: &str) -> Option<(&dyn CliOption, OptionForm)> {
 		self.options
 			.iter()
-			.find(|o| {
-				if o.multipart() {
-					o.variants().iter().any(|v| opt.starts_with(v))
-				} else {
-					o.variants().contains(&opt)
-				}
+			.find_map(|o| {
+				o.variants()
+					.iter()
+					.find(|v| v.matches(value))
+					.map(|variant| (&**o, *variant))
 			})
-			.map(|v| &**v)
+			.map(|(opt, variant)| {
+				(
+					opt,
+					OptionForm {
+						variant,
+						value: value.to_string(),
+					},
+				)
+			})
 	}
 }
 
@@ -91,6 +171,7 @@ pub static OPTIONS: LazyLock<Options> = LazyLock::new(|| Options {
 		Box::new(EnableNativeAccess),
 		Box::new(DryRun),
 		Box::new(Jar),
+		Box::new(Module),
 		// Hotspot-compat stuff
 		Box::new(ShowSettings),
 		Box::new(StackSize),
@@ -101,9 +182,13 @@ pub static OPTIONS: LazyLock<Options> = LazyLock::new(|| Options {
 
 pub struct HelpStdout;
 
+impl HelpStdout {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::simple("--help")];
+}
+
 impl CliOption for HelpStdout {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--help"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
@@ -116,7 +201,7 @@ impl CliOption for HelpStdout {
 
 	fn act(
 		&self,
-		_variant: String,
+		_form: OptionForm,
 		_cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
@@ -127,9 +212,17 @@ impl CliOption for HelpStdout {
 
 pub struct HelpStderr;
 
+impl HelpStderr {
+	const VARIANTS: &'static [OptionVariant] = &[
+		OptionVariant::simple("-help"),
+		OptionVariant::simple("-h"),
+		OptionVariant::simple("-?"),
+	];
+}
+
 impl CliOption for HelpStderr {
-	fn variants(&self) -> &'static [&'static str] {
-		&["-help", "-h", "-?"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
@@ -142,7 +235,7 @@ impl CliOption for HelpStderr {
 
 	fn act(
 		&self,
-		_variant: String,
+		_form: OptionForm,
 		_cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
@@ -153,9 +246,17 @@ impl CliOption for HelpStderr {
 
 pub struct ClassPath;
 
+impl ClassPath {
+	const VARIANTS: &'static [OptionVariant] = &[
+		OptionVariant::long_with_equals("--class-path"),
+		OptionVariant::simple("-classpath"),
+		OptionVariant::simple("-cp"),
+	];
+}
+
 impl CliOption for ClassPath {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--class-path", "-classpath", "-cp"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_variable(&self) -> Option<&'static str> {
@@ -172,12 +273,12 @@ impl CliOption for ClassPath {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		let Some(cp) = cli_args.next() else {
-			return Err(Error::MissingClasspath(variant));
+		let Some(cp) = form.derive_value(cli_args) else {
+			return Err(Error::MissingClasspath(form.value));
 		};
 
 		args.options.set_classpath(cp);
@@ -191,12 +292,12 @@ impl CliOption for ClassPath {
 /// This just normalizes the commands into their full format to make things easy for the VM to re-parse.
 fn handle_module_path_spec_opt(
 	normalized_variant: &str,
-	variant: String,
+	form: OptionForm,
 	cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 	args: &mut Args,
 ) -> Result<(), Error> {
-	let Some(path) = cli_args.next() else {
-		return Err(Error::MissingModule(variant));
+	let Some(path) = form.derive_value(cli_args) else {
+		return Err(Error::MissingModulePath(form.value));
 	};
 
 	// Just normalizing the variants to `--module-path`
@@ -208,9 +309,16 @@ fn handle_module_path_spec_opt(
 
 pub struct ModulePath;
 
+impl ModulePath {
+	const VARIANTS: &'static [OptionVariant] = &[
+		OptionVariant::long_with_equals("--module-path"),
+		OptionVariant::simple("-p"),
+	];
+}
+
 impl CliOption for ModulePath {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--module-path", "-p"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_variable(&self) -> Option<&'static str> {
@@ -227,19 +335,24 @@ impl CliOption for ModulePath {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+		handle_module_path_spec_opt(self.variants()[0].value, form, cli_args, args)
 	}
 }
 
 pub struct UpgradeModulePath;
 
+impl UpgradeModulePath {
+	const VARIANTS: &'static [OptionVariant] =
+		&[OptionVariant::long_with_equals("--upgrade-module-path")];
+}
+
 impl CliOption for UpgradeModulePath {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--upgrade-module-path"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_variable(&self) -> Option<&'static str> {
@@ -256,19 +369,23 @@ impl CliOption for UpgradeModulePath {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+		handle_module_path_spec_opt(self.variants()[0].value, form, cli_args, args)
 	}
 }
 
 pub struct AddModules;
 
+impl AddModules {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::long_with_equals("--add-modules")];
+}
+
 impl CliOption for AddModules {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--add-modules"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_variable(&self) -> Option<&'static str> {
@@ -281,19 +398,23 @@ impl CliOption for AddModules {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+		handle_module_path_spec_opt(self.variants()[0].value, form, cli_args, args)
 	}
 }
 
 pub struct AddExports;
 
+impl AddExports {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::long_with_equals("--add-exports")];
+}
+
 impl CliOption for AddExports {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--add-exports"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_variable(&self) -> Option<&'static str> {
@@ -306,19 +427,23 @@ impl CliOption for AddExports {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+		handle_module_path_spec_opt(self.variants()[0].value, form, cli_args, args)
 	}
 }
 
 pub struct AddOpens;
 
+impl AddOpens {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::long_with_equals("--add-opens")];
+}
+
 impl CliOption for AddOpens {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--add-opens"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_variable(&self) -> Option<&'static str> {
@@ -331,19 +456,23 @@ impl CliOption for AddOpens {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+		handle_module_path_spec_opt(self.variants()[0].value, form, cli_args, args)
 	}
 }
 
 pub struct AddReads;
 
+impl AddReads {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::long_with_equals("--add-reads")];
+}
+
 impl CliOption for AddReads {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--add-reads"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_variable(&self) -> Option<&'static str> {
@@ -356,19 +485,24 @@ impl CliOption for AddReads {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+		handle_module_path_spec_opt(self.variants()[0].value, form, cli_args, args)
 	}
 }
 
 pub struct EnableNativeAccess;
 
+impl EnableNativeAccess {
+	const VARIANTS: &'static [OptionVariant] =
+		&[OptionVariant::long_with_equals("--enable-native-access")];
+}
+
 impl CliOption for EnableNativeAccess {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--enable-native-access"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_variable(&self) -> Option<&'static str> {
@@ -381,19 +515,23 @@ impl CliOption for EnableNativeAccess {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		handle_module_path_spec_opt(self.variants()[0], variant, cli_args, args)
+		handle_module_path_spec_opt(self.variants()[0].value, form, cli_args, args)
 	}
 }
 
 pub struct VersionStdout;
 
+impl VersionStdout {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::simple("--version")];
+}
+
 impl CliOption for VersionStdout {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--version"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
@@ -402,7 +540,7 @@ impl CliOption for VersionStdout {
 
 	fn act(
 		&self,
-		_variant: String,
+		_form: OptionForm,
 		_cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
@@ -413,9 +551,13 @@ impl CliOption for VersionStdout {
 
 pub struct VersionStderr;
 
+impl VersionStderr {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::simple("-version")];
+}
+
 impl CliOption for VersionStderr {
-	fn variants(&self) -> &'static [&'static str] {
-		&["-version"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
@@ -424,7 +566,7 @@ impl CliOption for VersionStderr {
 
 	fn act(
 		&self,
-		_variant: String,
+		_form: OptionForm,
 		_cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
@@ -435,9 +577,13 @@ impl CliOption for VersionStderr {
 
 pub struct ShowVersionStdout;
 
+impl ShowVersionStdout {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::simple("--showversion")];
+}
+
 impl CliOption for ShowVersionStdout {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--showversion"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
@@ -446,7 +592,7 @@ impl CliOption for ShowVersionStdout {
 
 	fn act(
 		&self,
-		_variant: String,
+		_form: OptionForm,
 		_cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
@@ -457,9 +603,13 @@ impl CliOption for ShowVersionStdout {
 
 pub struct ShowVersionStderr;
 
+impl ShowVersionStderr {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::simple("-showversion")];
+}
+
 impl CliOption for ShowVersionStderr {
-	fn variants(&self) -> &'static [&'static str] {
-		&["-showversion"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
@@ -468,7 +618,7 @@ impl CliOption for ShowVersionStderr {
 
 	fn act(
 		&self,
-		_variant: String,
+		_form: OptionForm,
 		_cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
@@ -479,9 +629,13 @@ impl CliOption for ShowVersionStderr {
 
 pub struct DryRun;
 
+impl DryRun {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::simple("--dry-run")];
+}
+
 impl CliOption for DryRun {
-	fn variants(&self) -> &'static [&'static str] {
-		&["--dry-run"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
@@ -495,7 +649,7 @@ impl CliOption for DryRun {
 
 	fn act(
 		&self,
-		_variant: String,
+		_form: OptionForm,
 		_cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
@@ -506,23 +660,27 @@ impl CliOption for DryRun {
 
 pub struct Jar;
 
+impl Jar {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::simple("-jar")];
+}
+
 impl CliOption for Jar {
-	fn variants(&self) -> &'static [&'static str] {
-		&["-jar"]
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
-		"Print product version to the error stream and continue"
+		"The name of the JAR file to execute"
 	}
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		let Some(jar_file) = cli_args.next() else {
-			return Err(Error::MissingJar(variant));
+		let Some(jar_file) = form.derive_value(cli_args) else {
+			return Err(Error::MissingJar(form.value));
 		};
 
 		args.launch_target = Some(LaunchTarget::Jar(jar_file));
@@ -530,15 +688,48 @@ impl CliOption for Jar {
 	}
 }
 
-pub struct ShowSettings;
+pub struct Module;
 
-impl CliOption for ShowSettings {
-	fn multipart(&self) -> bool {
-		true
+impl Module {
+	const VARIANTS: &'static [OptionVariant] = &[
+		OptionVariant::long_with_equals("--module"),
+		OptionVariant::simple("-m"),
+	];
+}
+
+impl CliOption for Module {
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
-	fn variants(&self) -> &'static [&'static str] {
-		&["-XshowSettings"]
+	fn doc_short(&self) -> &'static str {
+		"The name of the module to execute"
+	}
+
+	fn act(
+		&self,
+		form: OptionForm,
+		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
+		args: &mut Args,
+	) -> Result<(), Error> {
+		let Some(module_name) = form.derive_value(cli_args) else {
+			return Err(Error::MissingModuleName(form.value));
+		};
+
+		args.launch_target = Some(LaunchTarget::Module(module_name));
+		Ok(())
+	}
+}
+
+pub struct ShowSettings;
+
+impl ShowSettings {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::multipart("-XshowSettings")];
+}
+
+impl CliOption for ShowSettings {
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
@@ -547,24 +738,24 @@ impl CliOption for ShowSettings {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		_: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		args.hotspot_options.show_settings = Some(variant);
+		args.hotspot_options.show_settings = Some(form.value);
 		Ok(())
 	}
 }
 
 pub struct StackSize;
 
-impl CliOption for StackSize {
-	fn multipart(&self) -> bool {
-		true
-	}
+impl StackSize {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::multipart("-Xss")];
+}
 
-	fn variants(&self) -> &'static [&'static str] {
-		&["-Xss"]
+impl CliOption for StackSize {
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
@@ -573,25 +764,25 @@ impl CliOption for StackSize {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		_: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		args.hotspot_options.stack_size = parse_size(variant.strip_prefix("-Xss").unwrap());
-		args.options.extra_args.push(variant); // Need to pass it along to the VM...
+		args.hotspot_options.stack_size = parse_size(form.value.strip_prefix("-Xss").unwrap());
+		args.options.extra_args.push(form.value); // Need to pass it along to the VM...
 		Ok(())
 	}
 }
 
 pub struct InitialHeap;
 
-impl CliOption for InitialHeap {
-	fn multipart(&self) -> bool {
-		true
-	}
+impl InitialHeap {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::multipart("-Xms")];
+}
 
-	fn variants(&self) -> &'static [&'static str] {
-		&["-Xms"]
+impl CliOption for InitialHeap {
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
@@ -600,25 +791,25 @@ impl CliOption for InitialHeap {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		_: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		args.hotspot_options.initial_heap = parse_size(variant.strip_prefix("-Xms").unwrap());
-		args.options.extra_args.push(variant); // Need to pass it along to the VM...
+		args.hotspot_options.initial_heap = parse_size(form.value.strip_prefix("-Xms").unwrap());
+		args.options.extra_args.push(form.value); // Need to pass it along to the VM...
 		Ok(())
 	}
 }
 
 pub struct MaxHeap;
 
-impl CliOption for MaxHeap {
-	fn multipart(&self) -> bool {
-		true
-	}
+impl MaxHeap {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::multipart("-Xmx")];
+}
 
-	fn variants(&self) -> &'static [&'static str] {
-		&["-Xmx"]
+impl CliOption for MaxHeap {
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
 	}
 
 	fn doc_short(&self) -> &'static str {
@@ -627,12 +818,12 @@ impl CliOption for MaxHeap {
 
 	fn act(
 		&self,
-		variant: String,
+		form: OptionForm,
 		_: &mut Peekable<std::vec::IntoIter<String>>,
 		args: &mut Args,
 	) -> Result<(), Error> {
-		args.hotspot_options.max_heap = parse_size(variant.strip_prefix("-Xmx").unwrap());
-		args.options.extra_args.push(variant); // Need to pass it along to the VM...
+		args.hotspot_options.max_heap = parse_size(form.value.strip_prefix("-Xmx").unwrap());
+		args.options.extra_args.push(form.value); // Need to pass it along to the VM...
 		Ok(())
 	}
 }

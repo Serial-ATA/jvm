@@ -1,4 +1,6 @@
 mod options;
+#[cfg(test)]
+mod tests;
 
 use crate::error::Error;
 use crate::native::LaunchMode;
@@ -23,6 +25,7 @@ pub enum VersionFlag {
 	ShowStderr,
 }
 
+#[derive(PartialEq, Eq, Debug)]
 pub enum LaunchTarget {
 	Class(String),
 	Jar(String),
@@ -93,7 +96,11 @@ impl Args {
 
 	pub fn parse() -> Result<Self, Error> {
 		let cli_args_raw = std::env::args().skip(1).collect::<Vec<_>>();
-		let mut cli_args = cli_args_raw.into_iter().peekable();
+		Self::parse_from(cli_args_raw)
+	}
+
+	fn parse_from(args: Vec<String>) -> Result<Self, Error> {
+		let mut cli_args = args.into_iter().peekable();
 
 		if let Ok(_java_options) = std::env::var(JAVA_OPTIONS_ENV) {
 			// TODO: Actually load _JAVA_OPTIONS env
@@ -116,12 +123,12 @@ impl Args {
 				continue;
 			}
 
-			let Some(opt) = options::OPTIONS.find(&arg) else {
+			let Some((opt, variant)) = options::OPTIONS.find(&arg) else {
 				args.options.extra_args.push(arg);
 				continue;
 			};
 
-			opt.act(arg, &mut cli_args, &mut args)?;
+			opt.act(variant, &mut cli_args, &mut args)?;
 
 			if opt.should_exit() {
 				break;
@@ -131,6 +138,10 @@ impl Args {
 		match &mut args.launch_target {
 			Some(LaunchTarget::Jar(jar_name)) => {
 				args.options.append_classpath(jar_name);
+			},
+			Some(LaunchTarget::Module(mod_name)) => {
+				args.options
+					.add_system_property(format!("-Djdk.module.main={mod_name}"));
 			},
 			None => {
 				if args.options.specified_classpath.is_none() {
