@@ -12,8 +12,9 @@ impl ClassLoader {
 	}
 
 	pub fn assert_not_sealed(&self) {
-		if self.is_sealed() {
-			panic!("Attempting to load additional classes on a sealed ClassLoader!")
-		}
+		assert!(
+			!self.is_sealed(),
+			"Attempting to load additional classes on a sealed ClassLoader!"
+		);
 	}
 }

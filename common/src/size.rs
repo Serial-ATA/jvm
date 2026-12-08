@@ -57,7 +57,12 @@ mod test {
 
 	#[test]
 	fn parses_byte_sizes() {
-		for (raw, bytes) in [("1", 1), ("1k", 1000), ("1m", 1000000), ("1g", 1000000000)] {
+		for (raw, bytes) in [
+			("1", 1),
+			("1k", 1000),
+			("1m", 1_000_000),
+			("1g", 1_000_000_000),
+		] {
 			let size = ByteSize::from_str(raw).unwrap();
 			assert_eq!(size.0, bytes);
 		}

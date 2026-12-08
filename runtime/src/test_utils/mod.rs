@@ -46,9 +46,7 @@ pub fn init_basic_shared_runtime() -> &'static JavaThread {
 			.expect("failed to allocate thread");
 
 		JavaThread::set_current_thread(thread);
-		unsafe {
-			JavaThread::set_shared_thread(thread);
-		}
+		JavaThread::set_shared_thread(thread);
 
 		initialize_thread(thread, false).unwrap();
 

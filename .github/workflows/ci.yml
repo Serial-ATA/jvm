@@ -56,7 +56,7 @@ jobs:
           toolchain: nightly
           override: true
       - run: rustup component add clippy
-      - run: just lint --all-features --workspace
+      - run: just lint --all-features --workspace --all-targets
   style:
     name: Style
     runs-on: ubuntu-latest

@@ -1,9 +1,9 @@
 use crate::thread::JavaThread;
 
-use std::cell::SyncUnsafeCell;
+use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
 
-static CURRENT_JAVA_THREAD: SyncUnsafeCell<Option<&'static JavaThread>> = SyncUnsafeCell::new(None);
+static CURRENT_JAVA_THREAD: OnceLock<&'static JavaThread> = OnceLock::new();
 
 impl JavaThread {
 	pub fn seal(&self) {
@@ -15,30 +15,23 @@ impl JavaThread {
 	}
 
 	pub fn assert_not_sealed(&self) {
-		if self.is_sealed() {
-			panic!("Attempting to run Java code on a sealed thread!")
-		}
+		assert!(
+			!self.is_sealed(),
+			"Attempting to run Java code on a sealed thread!"
+		);
 	}
 
-	pub unsafe fn set_shared_thread(thread: &'static Self) {
-		let current = CURRENT_JAVA_THREAD.get();
-
-		// SAFETY: The thread is an `Option`, so it's always initialized with *something*
-		let opt = unsafe { &*current };
+	pub fn set_shared_thread(thread: &'static Self) {
 		assert!(
-			opt.is_none(),
+			CURRENT_JAVA_THREAD.set(thread).is_ok(),
 			"attempting to overwrite an existing JavaThread"
 		);
-
-		unsafe {
-			*current = Some(thread);
-		}
 	}
 
 	pub fn shared() -> &'static Self {
-		let current = CURRENT_JAVA_THREAD.get();
-		let opt = unsafe { &*current };
-		opt.expect("Shared JavaThread should be available")
+		CURRENT_JAVA_THREAD
+			.get()
+			.expect("Shared JavaThread should be available")
 	}
 
 	pub fn current() -> &'static JavaThread {

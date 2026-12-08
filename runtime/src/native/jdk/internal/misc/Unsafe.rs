@@ -559,7 +559,7 @@ impl UnsafeAllocator {
 	};
 	const ALIGNMENT: usize = align_of::<libc::max_align_t>();
 
-	fn allocate(&self, size: usize) -> Result<NonNull<u8>, AllocError> {
+	fn allocate(size: usize) -> Result<NonNull<u8>, AllocError> {
 		let layout = Layout::from_size_align(size, Self::ALIGNMENT).map_err(|_| AllocError)?;
 		let (layout, _) = Self::HEADER_LAYOUT.extend(layout).map_err(|_| AllocError)?;
 
@@ -586,7 +586,7 @@ impl UnsafeAllocator {
 		)
 	}
 
-	unsafe fn deallocate(&self, ptr: *mut u8) {
+	unsafe fn deallocate(ptr: *mut u8) {
 		let (header_start, layout) = unsafe { Self::read_header(ptr) };
 
 		unsafe {
@@ -594,8 +594,6 @@ impl UnsafeAllocator {
 		}
 	}
 }
-
-static UNSAFE_ALLOCATOR: UnsafeAllocator = UnsafeAllocator;
 
 #[jni_call]
 extern "C" fn allocateMemory0(
@@ -607,9 +605,7 @@ extern "C" fn allocateMemory0(
 		return 0; // 0 throws an OutOfMemoryError
 	};
 
-	UNSAFE_ALLOCATOR
-		.allocate(size)
-		.map_or(0, |ptr| ptr.as_ptr() as jlong)
+	UnsafeAllocator::allocate(size).map_or(0, |ptr| ptr.as_ptr() as jlong)
 }
 
 #[jni_call]
@@ -632,7 +628,7 @@ extern "C" fn freeMemory0(
 		return; // Just in case...
 	}
 
-	unsafe { UNSAFE_ALLOCATOR.deallocate(address as *mut u8) }
+	unsafe { UnsafeAllocator::deallocate(address as *mut u8) }
 }
 
 #[jni_call]

@@ -843,7 +843,7 @@ pub extern "C" fn JVM_GetPermittedSubclasses(env: JniEnv, current: JClass) -> JO
 		return JObjectArray::null();
 	};
 
-	let mut classes = handle_exception!(
+	let classes = handle_exception!(
 		JObjectArray::null(),
 		thread,
 		ObjectArrayInstance::new(

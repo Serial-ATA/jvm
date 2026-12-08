@@ -33,7 +33,7 @@ impl MonitorMap {
 	pub fn find_or_add<O: Object>(obj: &O, _thread: &'static JavaThread) -> &'static Monitor {
 		let addr = obj.raw().addr();
 		let mut map = MONITOR_MAP.map.lock().unwrap();
-		*map.entry(addr)
+		map.entry(addr)
 			.or_insert_with(|| Box::leak(Box::new(Monitor::new())))
 	}
 }

@@ -14,6 +14,7 @@ use instructions::Operand;
 use jni::sys::jint;
 
 /// How to initialize the `java.lang.ClassFrameInfo#classOrMemberName` field
+#[derive(Copy, Clone)]
 pub enum FrameInfoTarget {
 	/// Initialize with a `java.lang.Class`
 	Class,
