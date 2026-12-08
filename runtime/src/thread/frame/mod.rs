@@ -211,10 +211,12 @@ impl Frame {
 }
 
 impl StackLike<Reference> for Frame {
+	#[inline(always)]
 	fn clear(&mut self) {
 		self.thread().stack().set_stack_pointer(self.stack_base);
 	}
 
+	#[inline(always)]
 	fn push_op(&mut self, op: Operand<Reference>) {
 		self.verify_stack_push(if matches!(op, Operand::Long(_) | Operand::Double(_)) {
 			2
@@ -224,98 +226,118 @@ impl StackLike<Reference> for Frame {
 		self.thread().stack().push_op(op)
 	}
 
+	#[inline(always)]
 	fn push_int(&mut self, int: s4) {
 		self.verify_stack_push(1);
 		self.thread().stack().push_int(int)
 	}
 
+	#[inline(always)]
 	fn push_float(&mut self, float: f32) {
 		self.verify_stack_push(1);
 		self.thread().stack().push_float(float)
 	}
 
+	#[inline(always)]
 	fn push_double(&mut self, double: f64) {
 		self.verify_stack_push(1);
 		self.thread().stack().push_double(double)
 	}
 
+	#[inline(always)]
 	fn push_long(&mut self, long: s8) {
 		self.verify_stack_push(1);
 		self.thread().stack().push_long(long)
 	}
 
+	#[inline(always)]
 	fn push_reference(&mut self, reference: Reference) {
 		self.verify_stack_push(1);
 		self.thread().stack().push_reference(reference)
 	}
 
+	#[inline(always)]
 	fn pop(&mut self) -> Operand<Reference> {
 		self.verify_stack_pop(1);
 		self.thread().stack().pop()
 	}
 
+	#[inline(always)]
 	fn pop2(&mut self) {
 		self.verify_stack_pop(2);
 		self.thread().stack().pop2()
 	}
 
+	#[inline(always)]
 	fn popn(&mut self, count: usize) -> Vec<Operand<Reference>> {
 		self.verify_stack_pop(count);
 		self.thread().stack().popn(count)
 	}
 
+	#[inline(always)]
 	fn pop_int(&mut self) -> s4 {
 		self.verify_stack_pop(1);
 		self.thread().stack().pop_int()
 	}
 
+	#[inline(always)]
 	fn pop_float(&mut self) -> f32 {
 		self.verify_stack_pop(1);
 		self.thread().stack().pop_float()
 	}
 
+	#[inline(always)]
 	fn pop_double(&mut self) -> f64 {
 		self.verify_stack_pop(2);
 		self.thread().stack().pop_double()
 	}
 
+	#[inline(always)]
 	fn pop_long(&mut self) -> s8 {
 		self.verify_stack_pop(2);
 		self.thread().stack().pop_long()
 	}
 
+	#[inline(always)]
 	fn pop_reference(&mut self) -> Reference {
 		self.verify_stack_pop(1);
 		self.thread().stack().pop_reference()
 	}
 
+	#[inline(always)]
 	fn dup(&mut self) {
 		self.thread().stack().dup()
 	}
 
+	#[inline(always)]
 	fn dup_x1(&mut self) {
 		self.thread().stack().dup_x1()
 	}
 
+	#[inline(always)]
 	fn dup_x2(&mut self) {
 		self.thread().stack().dup_x2()
 	}
 
+	#[inline(always)]
 	fn dup2(&mut self) {
 		self.verify_stack_push(2);
 		self.thread().stack().dup2()
 	}
 
+	#[inline(always)]
 	fn dup2_x1(&mut self) {
 		self.verify_stack_push(2);
 		self.thread().stack().dup2_x1()
 	}
 
+	#[inline(always)]
 	fn dup2_x2(&mut self) {
 		self.verify_stack_push(2);
 		self.thread().stack().dup2_x2()
 	}
 
+	#[inline(always)]
 	fn swap(&mut self) {
 		self.thread().stack().swap()
 	}
@@ -352,6 +374,7 @@ impl Frame {
 	}
 
 	/// Get the operand at `index`
+	#[inline]
 	pub fn local(&self, index: u2) -> Operand<Reference> {
 		self.verify_local_index(index);
 		let offset = self.locals_base + index as usize;
@@ -359,6 +382,7 @@ impl Frame {
 	}
 
 	/// Set the operand at `index` to `op`
+	#[inline]
 	pub fn set_local(&self, index: u2, op: Operand<Reference>) {
 		self.verify_local_index(index);
 		let offset = self.locals_base + index as usize;

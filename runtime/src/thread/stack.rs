@@ -21,104 +21,129 @@ impl ThreadStackHandle {
 		ThreadStackHandle { ptr }
 	}
 
+	#[inline(always)]
 	pub fn set(&mut self, offset: isize, value: Operand<Reference>) {
 		unsafe { (*self.ptr).set(offset, value) }
 	}
 
+	#[inline(always)]
 	pub fn set_absolute(&mut self, index: usize, value: Operand<Reference>) {
 		unsafe { (*self.ptr).set_absolute(index, value) }
 	}
 
+	#[inline(always)]
 	pub(in crate::thread) fn set_stack_pointer(&mut self, sp: usize) {
 		unsafe { (*self.ptr).set_stack_pointer(sp) }
 	}
 }
 
 impl ThreadStackHandle {
+	#[inline(always)]
 	pub fn clear(&self) {
 		unsafe { (*self.ptr).clear() }
 	}
 
+	#[inline(always)]
 	pub fn push_op(&self, op: Operand<Reference>) {
 		unsafe { (*self.ptr).push_op(op) }
 	}
 
+	#[inline(always)]
 	pub fn push_int(&self, int: s4) {
 		unsafe { (*self.ptr).push_int(int) }
 	}
 
+	#[inline(always)]
 	pub fn push_float(&self, float: f32) {
 		unsafe { (*self.ptr).push_float(float) }
 	}
 
+	#[inline(always)]
 	pub fn push_double(&self, double: f64) {
 		unsafe { (*self.ptr).push_double(double) }
 	}
 
+	#[inline(always)]
 	pub fn push_long(&self, long: s8) {
 		unsafe { (*self.ptr).push_long(long) }
 	}
 
+	#[inline(always)]
 	pub fn push_reference(&self, reference: Reference) {
 		unsafe { (*self.ptr).push_reference(reference) }
 	}
 
+	#[inline(always)]
 	pub fn pop(&self) -> Operand<Reference> {
 		unsafe { (*self.ptr).pop() }
 	}
 
+	#[inline(always)]
 	pub fn pop2(&self) {
 		unsafe { (*self.ptr).pop2() }
 	}
 
+	#[inline(always)]
 	pub fn popn(&self, count: usize) -> Vec<Operand<Reference>> {
 		unsafe { (*self.ptr).popn(count) }
 	}
 
+	#[inline(always)]
 	pub fn pop_int(&self) -> s4 {
 		unsafe { (*self.ptr).pop_int() }
 	}
 
+	#[inline(always)]
 	pub fn pop_float(&self) -> f32 {
 		unsafe { (*self.ptr).pop_float() }
 	}
 
+	#[inline(always)]
 	pub fn pop_double(&self) -> f64 {
 		unsafe { (*self.ptr).pop_double() }
 	}
 
+	#[inline(always)]
 	pub fn pop_long(&self) -> s8 {
 		unsafe { (*self.ptr).pop_long() }
 	}
 
+	#[inline(always)]
 	pub fn pop_reference(&self) -> Reference {
 		unsafe { (*self.ptr).pop_reference() }
 	}
 
+	#[inline(always)]
 	pub fn dup(&self) {
 		unsafe { (*self.ptr).dup() }
 	}
 
+	#[inline(always)]
 	pub fn dup_x1(&self) {
 		unsafe { (*self.ptr).dup_x1() }
 	}
 
+	#[inline(always)]
 	pub fn dup_x2(&self) {
 		unsafe { (*self.ptr).dup_x2() }
 	}
 
+	#[inline(always)]
 	pub fn dup2(&self) {
 		unsafe { (*self.ptr).dup2() }
 	}
 
+	#[inline(always)]
 	pub fn dup2_x1(&self) {
 		unsafe { (*self.ptr).dup2_x1() }
 	}
 
+	#[inline(always)]
 	pub fn dup2_x2(&self) {
 		unsafe { (*self.ptr).dup2_x2() }
 	}
 
+	#[inline(always)]
 	pub fn swap(&self) {
 		unsafe { (*self.ptr).swap() }
 	}
@@ -547,10 +572,12 @@ impl<'a> IntoIterator for &'a ThreadStack {
 }
 
 impl StackLike<Reference> for ThreadStack {
+	#[inline]
 	fn clear(&mut self) {
 		self.cur = self.base;
 	}
 
+	#[inline]
 	fn push_op(&mut self, op: Operand<Reference>) {
 		let needs_empty = matches!(op, Operand::Long(_) | Operand::Double(_));
 		self.push(op);
@@ -559,22 +586,27 @@ impl StackLike<Reference> for ThreadStack {
 		}
 	}
 
+	#[inline]
 	fn push_int(&mut self, int: s4) {
 		self.push_op(Operand::Int(int));
 	}
 
+	#[inline]
 	fn push_float(&mut self, float: f32) {
 		self.push_op(Operand::Float(float));
 	}
 
+	#[inline]
 	fn push_double(&mut self, double: f64) {
 		self.push_op(Operand::Double(double));
 	}
 
+	#[inline]
 	fn push_long(&mut self, long: s8) {
 		self.push_op(Operand::Long(long));
 	}
 
+	#[inline]
 	fn push_reference(&mut self, reference: Reference) {
 		self.push_op(Operand::Reference(reference))
 	}
@@ -665,6 +697,7 @@ impl StackLike<Reference> for ThreadStack {
 		ret
 	}
 
+	#[inline]
 	fn pop_int(&mut self) -> s4 {
 		let op = self.pop();
 		match op {
@@ -673,6 +706,7 @@ impl StackLike<Reference> for ThreadStack {
 		}
 	}
 
+	#[inline]
 	fn pop_float(&mut self) -> f32 {
 		let op = self.pop();
 		match op {
@@ -681,6 +715,7 @@ impl StackLike<Reference> for ThreadStack {
 		}
 	}
 
+	#[inline]
 	fn pop_double(&mut self) -> f64 {
 		let empty = self.do_pop();
 		debug_assert_eq!(empty, Operand::Empty);
@@ -692,6 +727,7 @@ impl StackLike<Reference> for ThreadStack {
 		}
 	}
 
+	#[inline]
 	fn pop_long(&mut self) -> s8 {
 		let empty = self.do_pop();
 		debug_assert_eq!(empty, Operand::Empty);
@@ -703,6 +739,7 @@ impl StackLike<Reference> for ThreadStack {
 		}
 	}
 
+	#[inline]
 	fn pop_reference(&mut self) -> Reference {
 		let op = self.pop();
 

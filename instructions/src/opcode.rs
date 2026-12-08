@@ -35,7 +35,8 @@ macro_rules! define_opcodes {
 			/// Convert the opcode into its corresponding byte
 			///
 			/// NOTE: This will only return `None` for `OpCode::unknown`
-			pub fn as_u1(self) -> Option<u1> {
+			#[inline]
+            pub fn as_u1(self) -> Option<u1> {
 				match self {
                     $($(OpCode::$opcode => Some($value),)?)+
                     OpCode::unknown => None,
@@ -46,7 +47,8 @@ macro_rules! define_opcodes {
 			///
 			/// This returns `Option<usize>`, as it is not possible to determine the size of certain
 			/// instructions, such as `wide`, with merely the opcode.
-			pub fn size(self) -> Option<usize> {
+			#[inline]
+            pub fn size(self) -> Option<usize> {
 				match self {
                     $($(OpCode::$opcode => Some($size),)?)+
                     _ => None,
@@ -55,11 +57,26 @@ macro_rules! define_opcodes {
 		}
 
         impl From<u1> for OpCode {
+            #[inline]
             fn from(value: u1) -> Self {
-                match value {
-                    $($($value => Self::$opcode,)?)+
-                    _ => Self::unknown
-                }
+                const LOOKUP: [OpCode; 255] = {
+                    let mut lookup = [OpCode::unknown; 255];
+                    let ops = &[$(OpCode::$opcode),*];
+
+                    let mut i = 0;
+                    loop {
+                        if i == ops.len() - 1 {
+                            break;
+                        }
+
+                        lookup[i] = ops[i];
+                        i += 1;
+                    }
+
+                    lookup
+                };
+
+                LOOKUP[value as usize]
             }
         }
     }
