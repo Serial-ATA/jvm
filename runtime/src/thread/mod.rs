@@ -40,6 +40,8 @@ static CURRENT_JAVA_THREAD: Cell<Option<&'static JavaThread>> = Cell::new(None);
 /// The state of a [`JavaThread`]
 ///
 /// This is distinct from [`ThreadStatus`], which is the status on the `java.lang.Thread` instance.
+///
+/// [`ThreadStatus`]: classes::java::lang::Thread::ThreadStatus
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum JavaThreadState {
@@ -368,9 +370,7 @@ impl JavaThread {
 		}
 	}
 
-	/// Get the handle to this thread's OS thread, if it was [`start()`]ed
-	///
-	/// [`start()`]: Self::start
+	/// Get the handle to this thread's OS thread, if it was started
 	pub fn handle(&self) -> Option<std::thread::Thread> {
 		self.os_thread.get().map(|handle| handle.thread().clone())
 	}
