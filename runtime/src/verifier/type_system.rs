@@ -26,7 +26,14 @@
 //!                                                     null
 //! ```
 
-use crate::symbols::{Symbol, sym};
+use crate::objects::class::ClassPtr;
+use crate::objects::constant_pool::cp_types;
+use crate::symbols::sym;
+use crate::thread::exceptions::Throws;
+use crate::verifier::error::{ClassError, Error, Result};
+use crate::verifier::type_system::types::Erasable;
+
+use classfile::attribute::VerificationTypeInfo;
 
 pub mod types {
 	use super::VerificationType;
@@ -53,6 +60,7 @@ pub mod types {
 
 	#[rustfmt::skip]
 	make_types!(
+		Top,
 		OneWord,
 			// == Not real verification types, needed for array types ==
 			Byte,
@@ -112,6 +120,7 @@ pub mod types {
 	}
 
 	subtypes!(
+		Top => [Top];
 		OneWord => [OneWord, Int, Float, Reference, Byte, Char, Short, Boolean];
 		Reference => [Uninitialized, Null];
 		Uninitialized => [UninitializedThis, UninitializedOff];
@@ -146,11 +155,28 @@ impl VerificationType {
 	fn identifier(self) -> u8 {
 		(self.0 >> (64 - types::BITS_FOR_OFFSET)) as u8
 	}
+
+	pub(super) fn is_uninitialized_this(self) -> bool {
+		self.identifier() == types::UninitializedThis_OFFSET
+	}
+
+	pub(super) fn is_two_word(self) -> bool {
+		matches!(
+			self.identifier(),
+			types::TwoWord_OFFSET | types::Long_OFFSET | types::Double_OFFSET
+		)
+	}
 }
 
 /// For basic assignment checks, class assignability is implemented differently.
 pub trait IsAssignable<Rhs = VerificationType>: Copy {
 	fn is_assignable(self, to: Rhs) -> bool;
+}
+
+impl IsAssignable for VerificationType {
+	fn is_assignable(self, to: VerificationType) -> bool {
+		self.identifier() == to.identifier()
+	}
 }
 
 // isAssignable(oneWord, top).
@@ -334,13 +360,12 @@ where
 	T: Copy,
 {
 	fn is_java_assignable(self, to: types::Class) -> bool {
-		(to.0 == sym!(java_lang_Object) && todo!("isBootstrapLoader")) || is_array_interface(to)
+		(to.0 == sym!(java_lang_Object)) || is_array_interface(to)
 	}
 }
 
 fn is_array_interface(class: types::Class) -> bool {
-	(class.0 == sym!(java_lang_Cloneable) && todo!("isBootstrapLoader"))
-		|| (class.0 == sym!(java_io_Serializable) && todo!("isBootstrapLoader"))
+	(class.0 == sym!(java_lang_Cloneable)) || (class.0 == sym!(java_io_Serializable))
 }
 
 // Subtyping between arrays of primitive type is the identity relation.
@@ -354,7 +379,7 @@ macro_rules! primitive_arrays {
 	($($ty:path),+) => {
 		$(
 		impl IsJavaAssignable<types::ArrayOf<$ty>> for types::ArrayOf<$ty> {
-			fn is_java_assignable(self, to: types::ArrayOf<$ty>) -> bool {
+			fn is_java_assignable(self, _: types::ArrayOf<$ty>) -> bool {
 				true
 			}
 		}
@@ -417,5 +442,36 @@ impl IsJavaAssignable<types::ArrayOf<types::Class>> for types::ArrayOf<types::Cl
 impl types::Class {
 	fn is_java_subclass_of(self, other: types::Class) -> bool {
 		self == other || todo!()
+	}
+}
+
+/// [`VerificationTypeInfo`] -> [`VerificationType`]
+pub(super) fn verification_type_from_info(
+	class: ClassPtr,
+	info: VerificationTypeInfo,
+) -> Result<VerificationType> {
+	match info {
+		VerificationTypeInfo::TopVariableInfo => Ok(types::Top.erase()),
+		VerificationTypeInfo::IntegerVariableInfo => Ok(types::Int.erase()),
+		VerificationTypeInfo::FloatVariableInfo => Ok(types::Float.erase()),
+		VerificationTypeInfo::LongVariableInfo => Ok(types::Long.erase()),
+		VerificationTypeInfo::DoubleVariableInfo => Ok(types::Double.erase()),
+		VerificationTypeInfo::NullVariableInfo => Ok(types::Null.erase()),
+		VerificationTypeInfo::UninitializedThisVariableInfo => Ok(types::UninitializedThis.erase()),
+		VerificationTypeInfo::ObjectVariableInfo { cpool_index } => {
+			let Throws::Ok(class_name) = class
+				.constant_pool()
+				.unwrap()
+				.get::<cp_types::ClassName>(cpool_index)
+			else {
+				return Err(Error::Class(ClassError::InvalidConstantPoolIndex(
+					cpool_index,
+				)));
+			};
+			Ok(types::Class(class_name).erase())
+		},
+		VerificationTypeInfo::UninitializedVariableInfo { offset } => {
+			Ok(types::UninitializedOff(offset as usize).erase())
+		},
 	}
 }

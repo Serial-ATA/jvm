@@ -130,6 +130,8 @@ pub enum ExceptionKind {
 	ClassCastException,
 	/// java.lang.InstantiationError
 	InstantiationError,
+	/// java.lang.VerifyError
+	VerifyError,
 
 	/// java.lang.LinkageError
 	LinkageError,
@@ -203,6 +205,7 @@ impl ExceptionKind {
 			ExceptionKind::ClassNotFoundException => sym!(java_lang_ClassNotFoundException),
 			ExceptionKind::ClassCastException => sym!(java_lang_ClassCastException),
 			ExceptionKind::InstantiationError => sym!(java_lang_InstantiationError),
+			ExceptionKind::VerifyError => sym!(java_lang_VerifyError),
 
 			ExceptionKind::LinkageError => sym!(java_lang_LinkageError),
 			ExceptionKind::UnsatisfiedLinkError => sym!(java_lang_UnsatisfiedLinkError),

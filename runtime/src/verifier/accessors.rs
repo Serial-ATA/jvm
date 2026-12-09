@@ -1,6 +1,5 @@
 //! (§4.10.1.1) Accessors for Java Virtual Machine Artifacts
 
-use super::type_system::VerificationType;
 use crate::classpath::loader::ClassLoader;
 use crate::objects::class::vtable::VTable;
 use crate::objects::class::{Class, ClassPtr};
@@ -188,30 +187,19 @@ impl MethodAccessorExt for Method {
 
 	fn is_protected(
 		&self,
-		member_class: ClassPtr,
-		member_name: Symbol,
-		member_descriptor: Symbol,
+		_member_class: ClassPtr,
+		_member_name: Symbol,
+		_member_descriptor: Symbol,
 	) -> bool {
 		todo!()
 	}
 
 	fn is_not_protected(
 		&self,
-		member_class: ClassPtr,
-		member_name: Symbol,
-		member_descriptor: Symbol,
+		_member_class: ClassPtr,
+		_member_name: Symbol,
+		_member_descriptor: Symbol,
 	) -> bool {
 		todo!()
 	}
-}
-
-pub(super) fn parse_field_descriptor(descriptor: Symbol) -> VerificationType {
-	todo!("parse_field_descriptor")
-}
-
-pub(super) fn parse_method_descriptor(
-	descriptor: Symbol,
-	arg_type_list: &[VerificationType],
-) -> VerificationType {
-	todo!("parse_method_descriptor")
 }

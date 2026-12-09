@@ -27,7 +27,7 @@ impl Debug for StackFrame {
 	}
 }
 
-#[derive(Debug)]
+#[derive(Copy, Clone, Debug)]
 pub enum VisibleStackFrame<'a> {
 	Regular(&'a Frame),
 	Native(&'a NativeFrame),

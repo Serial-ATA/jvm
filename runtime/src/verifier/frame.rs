@@ -1,10 +1,42 @@
-use crate::objects::class::{Class, ClassPtr};
+use crate::objects::class::ClassPtr;
 use crate::objects::method::Method;
 use crate::symbols::sym;
 use crate::verifier::accessors::{ClassAccessorExt, MethodAccessorExt};
-use crate::verifier::type_system::VerificationType;
+use crate::verifier::type_system::{IsAssignable, VerificationType};
 
 use common::int_types::u2;
+
+/// ```prolog
+/// stackMap(Offset, TypeState)
+/// ```
+///
+/// where:
+///
+/// * `Offset` is an integer indicating the bytecode offset at which the stack map frame applies (§4.7.4).
+///   The order of bytecode offsets in this list must be the same as in the class file.
+/// * `TypeState` is the expected incoming type state for the instruction at `Offset`.
+#[derive(Clone)]
+pub(super) struct StackMap {
+	pub(super) offset: usize,
+	pub(super) type_state: Frame,
+}
+
+/// Represents the incoming or next stack frame state
+#[derive(Clone)]
+pub(super) enum StackFrame {
+	/// ```prolog
+	/// frame(Locals, OperandStack, Flags)
+	/// ```
+	Frame(Frame),
+	/// The `afterGoto` transition
+	AfterGoto,
+}
+
+impl From<Frame> for StackFrame {
+	fn from(frame: Frame) -> Self {
+		Self::Frame(frame)
+	}
+}
 
 /// ```prolog
 /// frame(Locals, OperandStack, Flags)
@@ -27,10 +59,52 @@ use common::int_types::u2;
 ///   otherwise Flags is an empty list.
 ///
 /// _flagThisUninit is used in constructors to mark type states where initialization of this has not yet been completed. In such type states, it is illegal to return from the method._
+#[derive(Clone)]
 pub(super) struct Frame {
-	locals: Vec<VerificationType>,
-	operand_stack: Vec<VerificationType>,
-	flags: bool,
+	pub(super) locals: Vec<VerificationType>,
+	pub(super) operand_stack: Vec<VerificationType>,
+	// `false` = `[]` or `true` = `[flagThisUninit]`
+	pub(super) flags: bool,
+}
+
+impl Frame {
+	/// ```prolog
+	/// frameIsAssignable(frame(Locals1, StackMap1, Flags1),
+	///                   frame(Locals2, StackMap2, Flags2)) :-
+	///     length(StackMap1, StackMapLength),
+	///     length(StackMap2, StackMapLength),
+	///     maplist(isAssignable, Locals1, Locals2),
+	///     maplist(isAssignable, StackMap1, StackMap2),
+	///     subset(Flags1, Flags2).
+	/// ```
+	pub(super) fn is_assignable(&self, other: &Self) -> bool {
+		if self.operand_stack.len() != other.operand_stack.len() {
+			return false;
+		}
+
+		// `maplist(isAssignable, Locals1, Locals2)`
+		if !self
+			.locals
+			.iter()
+			.zip(other.locals.iter())
+			.all(|(l1, l2)| l1.is_assignable(*l2))
+		{
+			return false;
+		}
+
+		// `maplist(isAssignable, StackMap1, StackMap2)`
+		if !self
+			.operand_stack
+			.iter()
+			.zip(other.operand_stack.iter())
+			.all(|(s1, s2)| s1.is_assignable(*s2))
+		{
+			return false;
+		}
+
+		// `subset(Flags1, Flags2)`
+		!self.flags || other.flags
+	}
 }
 
 /// ```prolog
@@ -44,16 +118,12 @@ pub(super) struct Frame {
 ///     append(ThisList, Args, ThisArgs),
 ///     expandToLength(ThisArgs, FrameSize, top, Locals).
 /// ```
-pub(super) fn method_inital_stack_frame(class: ClassPtr, method: &Method, frame_size: u2) -> Frame {
-	let descriptor = &method.descriptor;
-	method_initial_this_type(class, method);
-	let frame = Frame {
+pub(super) fn method_initial_stack_frame(frame_size: u2) -> Frame {
+	Frame {
 		locals: Vec::with_capacity(frame_size as usize),
 		operand_stack: Vec::new(),
 		flags: true,
-	};
-
-	frame
+	}
 }
 
 /// ```prolog

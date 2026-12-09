@@ -1,13 +1,17 @@
-#![allow(warnings)]
+#![expect(unused, reason = "the verifier isn't enabled yet")]
+
 mod accessors;
-mod error;
+mod class;
+pub mod error;
 mod frame;
+mod instruction;
 mod method;
 mod type_system;
 
 use crate::objects::class::ClassPtr;
 use crate::symbols::sym;
 use crate::verifier::accessors::ClassAccessorExt;
+use crate::verifier::error::ClassError;
 use crate::verifier::method::MethodTypeCheckExt;
 
 use error::{Error, Result};
@@ -34,7 +38,7 @@ pub fn class_is_type_safe(class: ClassPtr) -> Result<()> {
 		.as_ref()
 		.expect("super class should exist");
 	if !super_class.is_not_final() {
-		return Err(Error::SuperClassFinal);
+		return Err(Error::Class(ClassError::SuperClassFinal));
 	}
 
 	for method in class.methods() {
@@ -52,7 +56,7 @@ pub fn class_is_type_safe(class: ClassPtr) -> Result<()> {
 //     checklist(methodIsTypeSafe(Class), Methods).
 fn object_class_is_type_safe(class: ClassPtr) -> Result<()> {
 	if !class.is_bootstrap_loader() {
-		return Err(Error::NotBootstrapLoader);
+		return Err(Error::Class(ClassError::NotBootstrapLoader));
 	}
 
 	for method in class.methods() {

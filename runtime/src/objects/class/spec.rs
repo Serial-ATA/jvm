@@ -171,15 +171,22 @@ impl Class {
 	}
 
 	// https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-5.html#jvms-5.4
-	fn link(&self) {
+	pub fn link(&self) -> Throws<()> {
 		// Linking a class or interface involves verifying and preparing that class or interface, its direct superclass,
 		// its direct superinterfaces, and its element type (if it is an array type), if necessary.
 		// Linking also involves resolution of symbolic references in the class or interface, though
 		// not necessarily at the same time as the class or interface is verified and prepared.
+
+		// TODO: Enable the verifier
+		// if let Err(e) = crate::verifier::class_is_type_safe(self.mirror().target_class()) {
+		// 	throw!(@DEFER VerifyError, "{e}");
+		// }
+
+		self.prepare()
 	}
 
 	// https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-5.html#jvms-5.4.2
-	pub fn prepare(&self) -> Throws<()> {
+	fn prepare(&self) -> Throws<()> {
 		// Preparation involves creating the static fields for a class or interface and initializing such fields
 		// to their default values (§2.3, §2.4). This does not require the execution of any Java Virtual Machine code;
 		// explicit initializers for static fields are executed as part of initialization (§5.5), not preparation.

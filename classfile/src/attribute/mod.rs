@@ -490,23 +490,29 @@ pub struct CodeException {
 // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-4.html#jvms-4.7.4
 #[derive(Debug, Clone, PartialEq)]
 pub enum StackMapFrame {
-	SameFrame {
-		offset_delta: u2,
-	},
+	/// The frame has exactly the same local variables as the previous frame and that the operand
+	/// stack is empty
+	SameFrame { offset_delta: u2 },
+	/// The frame has exactly the same local variables as the previous frame and that the operand
+	/// stack has one entry
 	SameLocals1StackItemFrame {
 		offset_delta: u2,
 		verification_type_info: [VerificationTypeInfo; 1],
 	},
+	/// The frame has exactly the same local variables as the previous frame and that the operand
+	/// stack has one entry
 	SameLocals1StackItemFrameExtended {
 		offset_delta: u2,
 		verification_type_info: [VerificationTypeInfo; 1],
 	},
-	ChopFrame {
-		offset_delta: u2,
-	},
-	SameFrameExtended {
-		offset_delta: u2,
-	},
+	/// The frame has the same local variables as the previous frame except that the last `k` local
+	/// variables are absent, and that the operand stack is empty
+	ChopFrame { offset_delta: u2, k: u1 },
+	/// The frame has exactly the same local variables as the previous frame and that the operand
+	/// stack is empty
+	SameFrameExtended { offset_delta: u2 },
+	/// The frame has the same locals as the previous frame except that k additional locals are
+	/// defined, and that the operand stack is empty
 	AppendFrame {
 		offset_delta: u2,
 		locals: Vec<VerificationTypeInfo>,
@@ -519,7 +525,7 @@ pub enum StackMapFrame {
 }
 
 // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-4.html#jvms-4.7.4
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Copy, Clone, PartialEq)]
 pub enum VerificationTypeInfo {
 	TopVariableInfo,
 	IntegerVariableInfo,

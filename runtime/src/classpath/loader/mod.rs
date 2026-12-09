@@ -540,10 +540,9 @@ impl ClassLoader {
 
 		self.add_class(class)?;
 
-		// Finally, prepare the class (§5.4.2)
-		// "Preparation may occur at any time following creation but must be completed prior to initialization."
+		// Finally, link the class (§5.4)
 		if crate::globals::classes::java_lang_Class_opt().is_some() {
-			class.prepare()?;
+			class.link()?;
 		}
 
 		Throws::Ok(class)
@@ -736,8 +735,8 @@ impl ClassLoader {
 				class.set_mirror(None);
 			}
 
-			// None of these classes have been prepared yet
-			class.prepare()?;
+			// None of these classes have been linked yet
+			class.link()?;
 		}
 
 		// SAFETY: Very early in initialization, the value of this field is not depended on yet,
