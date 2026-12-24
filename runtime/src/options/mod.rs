@@ -1,5 +1,5 @@
 mod error;
-mod flags;
+pub mod flags;
 pub mod logging;
 #[cfg(test)]
 mod tests;
@@ -9,6 +9,7 @@ use crate::heap::{INITIAL_HEAP_SIZE, MAX_HEAP_SIZE};
 use crate::native::jvm::system::SYSTEM_PROPERTIES;
 use crate::native::jvm::vm::PREVIEW_ENABLED;
 use crate::options::error::{OptionsError, SizeTarget};
+use crate::options::flags::BooleanFlag;
 use crate::options::logging::LogOptionsBuilder;
 
 use std::ffi::{CStr, c_char, c_int, c_void};
@@ -19,8 +20,6 @@ use std::sync::OnceLock;
 use ::jni::java_vm::{AbortHookFn, ExitHookFn, VFPrintFHookFn};
 use ::jni::sys::JavaVMInitArgs;
 use common::size::ByteSize;
-
-pub use flags::ProductFlag;
 
 unsafe extern "C" fn vfprintf_default(_stream: *mut c_void, _format: *const c_char, _: ...) {
 	todo!("vfprintf")
@@ -239,7 +238,7 @@ impl JvmOptions {
 					}
 				},
 				_ => {
-					if !init.ignoreUnrecognized && !ProductFlag::IgnoreUnrecognizedVMOptions.get() {
+					if !init.ignoreUnrecognized && !BooleanFlag::IgnoreUnrecognizedVMOptions.get() {
 						return Err(OptionsError::UnrecognizedOption(key.to_string()));
 					}
 				},

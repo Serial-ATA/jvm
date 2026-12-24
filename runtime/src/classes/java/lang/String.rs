@@ -1,3 +1,4 @@
+use crate::classes::AsClassInstanceRef;
 use crate::objects::instance::Instance;
 use crate::objects::instance::array::{PrimitiveArrayInstance, PrimitiveArrayInstanceRef};
 use crate::objects::instance::class::{ClassInstance, ClassInstanceRef};
@@ -153,7 +154,7 @@ fn str_is_latin1(string: &[u8]) -> bool {
 }
 
 /// Extract a [`String`] from the contents of a `java.lang.String` instance
-pub fn extract(instance: ClassInstanceRef) -> String {
+pub fn extract<I: AsClassInstanceRef>(instance: I) -> String {
 	slice(instance, 0, None).expect("a full slice should never fail")
 }
 
@@ -163,7 +164,13 @@ pub fn extract(instance: ClassInstanceRef) -> String {
 /// to a [`String`].
 ///
 /// If `len` is `None`, the range is `start..`.
-pub fn slice(instance: ClassInstanceRef, start: usize, len: Option<usize>) -> Throws<String> {
+pub fn slice<I: AsClassInstanceRef>(
+	instance: I,
+	start: usize,
+	len: Option<usize>,
+) -> Throws<String> {
+	let instance = instance.as_class_instance_ref();
+
 	let value = value(instance);
 	let value = value.as_slice::<jbyte>();
 	if value.is_empty() && start == 0 && len.is_none_or(|len| len == 0) {

@@ -1,8 +1,17 @@
-use crate::options::ProductFlag;
+use crate::classes;
+use crate::native::jni::JniEnvExt;
+use crate::native::jni::references::JObjectExt;
+use crate::objects::boxing::Boxable;
+use crate::objects::reference::Reference;
+use crate::options::flags::{
+	BooleanFlag, DoubleFlag, IntFlag, IsizeFlag, StringFlag, U64Flag, UintFlag, UsizeFlag,
+};
+use crate::thread::JavaThread;
+use crate::thread::exceptions::{Throws, throw_with_ret};
 
 use ::jni::env::{JniEnv, JniNativeMethod};
 use ::jni::objects::{JClass, JObject, JObjectArray, JString};
-use ::jni::sys::{jboolean, jchar, jdouble, jint, jlong};
+use ::jni::sys::{jboolean, jchar, jint, jlong};
 use native_macros::jni_call;
 
 #[jni_call]
@@ -992,110 +1001,110 @@ pub extern "C" fn isLockedVMFlag(_env: JniEnv, _whitebox: JObject, _name: JStrin
 	unimplemented!("jdk.test.whitebox.WhiteBox#isLockedVMFlag")
 }
 
-#[jni_call]
-pub extern "C" fn setBooleanVMFlag(
-	_env: JniEnv,
-	_whitebox: JObject,
-	_name: JString,
-	_value: jboolean,
-) {
-	unimplemented!("jdk.test.whitebox.WhiteBox#setBooleanVMFlag")
+/// Same as [`Boxable`], but will lossily cast values when needed
+trait LossyBoxable {
+	fn into_box_maybe_lossy(self, thread: &'static JavaThread) -> Throws<Reference>;
 }
 
-#[jni_call]
-pub extern "C" fn setIntVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString, _value: jlong) {
-	unimplemented!("jdk.test.whitebox.WhiteBox#setIntVMFlag")
+impl LossyBoxable for bool {
+	fn into_box_maybe_lossy(self, thread: &'static JavaThread) -> Throws<Reference> {
+		self.into_box(thread)
+	}
 }
 
-#[jni_call]
-pub extern "C" fn setUintVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString, _value: jlong) {
-	unimplemented!("jdk.test.whitebox.WhiteBox#setUintVMFlag")
+impl LossyBoxable for i32 {
+	fn into_box_maybe_lossy(self, thread: &'static JavaThread) -> Throws<Reference> {
+		jlong::from(self).into_box(thread)
+	}
 }
 
-#[jni_call]
-pub extern "C" fn setIntxVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString, _value: jlong) {
-	unimplemented!("jdk.test.whitebox.WhiteBox#setIntxVMFlag")
+impl LossyBoxable for u32 {
+	fn into_box_maybe_lossy(self, thread: &'static JavaThread) -> Throws<Reference> {
+		jlong::from(self).into_box(thread)
+	}
 }
 
-#[jni_call]
-pub extern "C" fn setUintxVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString, _value: jlong) {
-	unimplemented!("jdk.test.whitebox.WhiteBox#setUintxVMFlag")
+impl LossyBoxable for u64 {
+	fn into_box_maybe_lossy(self, thread: &'static JavaThread) -> Throws<Reference> {
+		(self as jlong).into_box(thread)
+	}
 }
 
-#[jni_call]
-pub extern "C" fn setUint64VMFlag(_env: JniEnv, _whitebox: JObject, _name: JString, _value: jlong) {
-	unimplemented!("jdk.test.whitebox.WhiteBox#setUint64VMFlag")
+impl LossyBoxable for isize {
+	fn into_box_maybe_lossy(self, thread: &'static JavaThread) -> Throws<Reference> {
+		(self as jlong).into_box(thread)
+	}
 }
 
-#[jni_call]
-pub extern "C" fn setSizeTVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString, _value: jlong) {
-	unimplemented!("jdk.test.whitebox.WhiteBox#setSizeTVMFlag")
+impl LossyBoxable for usize {
+	fn into_box_maybe_lossy(self, thread: &'static JavaThread) -> Throws<Reference> {
+		(self as jlong).into_box(thread)
+	}
 }
 
-#[jni_call]
-pub extern "C" fn setStringVMFlag(
-	_env: JniEnv,
-	_whitebox: JObject,
-	_name: JString,
-	_value: JString,
-) {
-	unimplemented!("jdk.test.whitebox.WhiteBox#setStringVMFlag")
+impl LossyBoxable for f64 {
+	fn into_box_maybe_lossy(self, thread: &'static JavaThread) -> Throws<Reference> {
+		self.into_box(thread)
+	}
 }
 
-#[jni_call]
-pub extern "C" fn setDoubleVMFlag(
-	_env: JniEnv,
-	_whitebox: JObject,
-	_name: JString,
-	_value: jdouble,
-) {
-	unimplemented!("jdk.test.whitebox.WhiteBox#setDoubleVMFlag")
+impl LossyBoxable for &'static str {
+	fn into_box_maybe_lossy(self, _: &'static JavaThread) -> Throws<Reference> {
+		Throws::Ok(Reference::class(classes::java::lang::String::new(self)))
+	}
 }
 
-#[jni_call]
-pub extern "C" fn getBooleanVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString) -> JObject {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getBooleanVMFlag")
+macro_rules! get_set_vm_flag {
+    ($($ty:ident => $flag_enum:ident),+ $(,)?) => {
+        paste::paste! {
+            $(
+                #[jni_call]
+                pub extern "C" fn [<set $ty VMFlag>](
+                    _env: JniEnv,
+                    _whitebox: JObject,
+                    _name: JString,
+                    _value: jboolean,
+                ) {
+                    unimplemented!("jdk.test.whitebox.WhiteBox#{}", stringify!([<set $ty VMFlag>]))
+                }
+
+                #[jni_call]
+                pub extern "C" fn [<get $ty VMFlag>](env: JniEnv, _whitebox: JObject, name: JString) -> JObject {
+                    let thread = unsafe { env.thread() };
+
+                    let Some(name_ref) = (unsafe { name.to_reference() }) else {
+                        throw_with_ret!(JObject::null(), thread, NullPointerException);
+                    };
+
+                    let name = classes::java::lang::String::extract(name_ref);
+
+                    match $flag_enum::for_name(&name) {
+                        Some(flag) => match flag.get().into_box_maybe_lossy(thread) {
+                            Throws::Ok(val) => thread.jni_refs().allocate_wrapped(val),
+                            Throws::Exception(e) => {
+                                e.throw(thread);
+                                JObject::null()
+                            },
+                        },
+                        None => JObject::null(),
+                    }
+                }
+            )+
+        }
+    }
 }
 
-#[jni_call]
-pub extern "C" fn getIntVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString) -> JObject {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getIntVMFlag")
-}
-
-#[jni_call]
-pub extern "C" fn getUintVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString) -> JObject {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getUintVMFlag")
-}
-
-#[jni_call]
-pub extern "C" fn getIntxVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString) -> JObject {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getIntxVMFlag")
-}
-
-#[jni_call]
-pub extern "C" fn getUintxVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString) -> JObject {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getUintxVMFlag")
-}
-
-#[jni_call]
-pub extern "C" fn getUint64VMFlag(_env: JniEnv, _whitebox: JObject, _name: JString) -> JObject {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getUint64VMFlag")
-}
-
-#[jni_call]
-pub extern "C" fn getSizeTVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString) -> JObject {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getSizeTVMFlag")
-}
-
-#[jni_call]
-pub extern "C" fn getStringVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString) -> JString {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getStringVMFlag")
-}
-
-#[jni_call]
-pub extern "C" fn getDoubleVMFlag(_env: JniEnv, _whitebox: JObject, _name: JString) -> JObject {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getDoubleVMFlag")
-}
+get_set_vm_flag!(
+	Boolean => BooleanFlag,
+	Int     => IntFlag,
+	Uint    => UintFlag,
+	Intx    => IsizeFlag,
+	Uintx   => UsizeFlag,
+	Uint64  => U64Flag,
+	SizeT   => UsizeFlag,
+	String  => StringFlag,
+	Double  => DoubleFlag,
+);
 
 #[jni_call]
 pub extern "C" fn DefineModule(
@@ -1512,7 +1521,7 @@ pub extern "C" fn controlledCrash(_env: JniEnv, _whitebox: JObject, _how: jint) 
 #[jni_call]
 #[unsafe(export_name = "Java_jdk_test_whitebox_WhiteBox_registerNatives")]
 pub extern "C" fn registerNatives(env: JniEnv, class: JClass) {
-	if !ProductFlag::WhiteBoxAPI.get() {
+	if !BooleanFlag::WhiteBoxAPI.get() {
 		return;
 	}
 
@@ -1602,7 +1611,7 @@ pub extern "C" fn registerNatives(env: JniEnv, class: JClass) {
 		JniNativeMethod::from("getUint64VMFlag",                              "(Ljava/lang/String;)Ljava/lang/Long;",                                                  getUint64VMFlag as extern "C" fn(_, _, _) -> JObject),
 		JniNativeMethod::from("getSizeTVMFlag",                               "(Ljava/lang/String;)Ljava/lang/Long;",                                                  getSizeTVMFlag as extern "C" fn(_, _, _) -> JObject),
 		JniNativeMethod::from("getDoubleVMFlag",                              "(Ljava/lang/String;)Ljava/lang/Double;",                                                getDoubleVMFlag as extern "C" fn(_, _, _) -> JObject),
-		JniNativeMethod::from("getStringVMFlag",                              "(Ljava/lang/String;)Ljava/lang/String;",                                                getStringVMFlag as extern "C" fn(_, _, _) -> JString),
+		JniNativeMethod::from("getStringVMFlag",                              "(Ljava/lang/String;)Ljava/lang/String;",                                                getStringVMFlag as extern "C" fn(_, _, _) -> JObject),
 		JniNativeMethod::from("isInStringTable",                              "(Ljava/lang/String;)Z",                                                                 isInStringTable as extern "C" fn(_, _, _) -> jboolean),
 		JniNativeMethod::from("fullGC",                                       "()V",                                                                                   fullGC as extern "C" fn(_, _)),
 		JniNativeMethod::from("youngGC",                                      "()V",                                                                                   youngGC as extern "C" fn(_, _)),
