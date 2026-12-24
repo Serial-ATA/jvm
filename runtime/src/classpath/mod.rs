@@ -16,11 +16,11 @@ use zip::ZipArchive;
 
 static CLASSPATH: LazyLock<RwLock<ClassPath>> = LazyLock::new(|| RwLock::new(ClassPath::default()));
 
-pub fn add_classpath_entry(entry: ClassPathEntry) {
+pub fn add_boot_classpath_entry(entry: ClassPathEntry) {
 	CLASSPATH.write().unwrap().entries.push(entry);
 }
 
-pub fn find_classpath_entry(loader: &ClassLoader, name: Symbol) -> Option<Vec<u1>> {
+pub fn find_boot_classpath_entry(loader: &ClassLoader, name: Symbol) -> Option<Vec<u1>> {
 	let mut name = name.as_str().replace('.', "/");
 	name.push_str(".class");
 

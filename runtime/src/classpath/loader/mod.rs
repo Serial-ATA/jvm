@@ -444,7 +444,7 @@ impl ClassLoader {
 			"search is restricted to the bootloader"
 		);
 
-		match super::find_classpath_entry(self, name) {
+		match super::find_boot_classpath_entry(self, name) {
 			Some(bytes) => Throws::Ok(bytes),
 			None => throw!(@DEFER ClassNotFoundException, "{name}"),
 		}

@@ -4,7 +4,7 @@ pub mod logging;
 #[cfg(test)]
 mod tests;
 
-use crate::classpath::{ClassPathEntry, add_classpath_entry};
+use crate::classpath::{ClassPathEntry, add_boot_classpath_entry};
 use crate::heap::{INITIAL_HEAP_SIZE, MAX_HEAP_SIZE};
 use crate::native::jvm::system::SYSTEM_PROPERTIES;
 use crate::native::jvm::vm::PREVIEW_ENABLED;
@@ -167,11 +167,6 @@ impl JvmOptions {
 				},
 				_ if let Some(system_prop) = key.strip_prefix("-D") => {
 					let val = opt_split.next().unwrap();
-					if system_prop == "java.class.path" {
-						for entry in val.split(':') {
-							add_classpath_entry(ClassPathEntry::new(entry));
-						}
-					}
 
 					let key = String::from(system_prop);
 					let val = String::from(val);
@@ -192,6 +187,18 @@ impl JvmOptions {
 				_ if let Some(extra_option) = option_string.strip_prefix("-X") => {
 					// Already handled in the first pass
 					if extra_option.starts_with("log") {
+						continue;
+					}
+
+					// -Xbootclasspath/a
+					if let Some(cp) = extra_option.strip_prefix("bootclasspath/a:") {
+						system_props_guard
+							.insert(String::from("jdk.boot.class.path.append"), cp.to_string());
+
+						for entry in cp.split(':') {
+							add_boot_classpath_entry(ClassPathEntry::new(entry));
+						}
+
 						continue;
 					}
 
