@@ -10,11 +10,12 @@ use crate::{classes, initialization};
 
 use core::ffi::c_void;
 use std::ffi::CStr;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 use ::jni::error::JniError;
 use ::jni::java_vm::JavaVm;
 use ::jni::sys::{
-	JNI_EDETACHED, JNI_EINVAL, JNI_ERR, JNI_EVERSION, JNI_OK, JNIInvokeInterface_,
+	JNI_EDETACHED, JNI_EEXIST, JNI_EINVAL, JNI_ERR, JNI_EVERSION, JNI_OK, JNIInvokeInterface_,
 	JNINativeInterface_, JavaVM, jint, jsize,
 };
 use ::jni::version::JniVersion;
@@ -23,8 +24,21 @@ use common::unicode;
 
 pub mod library;
 
+#[repr(u32)]
+enum VmCreationStatus {
+	NotCreated = 0,
+	Pending = 1,
+	Created = 2,
+}
+
+static STATUS: AtomicI32 = AtomicI32::new(VmCreationStatus::NotCreated as i32);
+
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn DestroyJavaVM(vm: *mut JavaVM) -> jint {
+	if STATUS.load(Ordering::SeqCst) != VmCreationStatus::Created as i32 {
+		return JNI_ERR;
+	}
+
 	// The `main` thread should already be detached at this point, so we have to attach a new thread
 	// solely for destroying the VM
 	let mut args = jni::sys::JavaVMAttachArgs {
@@ -44,6 +58,8 @@ pub unsafe extern "system" fn DestroyJavaVM(vm: *mut JavaVM) -> jint {
 
 			// SAFETY: No active references to the thread exist now
 			unsafe { JavaThread::unset_current_thread() };
+
+			STATUS.store(VmCreationStatus::NotCreated as i32, Ordering::SeqCst);
 
 			JNI_OK
 		},
@@ -128,12 +144,24 @@ pub unsafe extern "system" fn JNI_CreateJavaVM(
 	crate::init_panic_handler();
 
 	if args.is_null() {
-		return jni::sys::JNI_EINVAL;
+		return JNI_EINVAL;
 	}
 
 	let args = unsafe { &*args.cast::<jni::sys::JavaVMInitArgs>() };
 	if args.version == jni::sys::JNI_VERSION_1_1 {
-		return jni::sys::JNI_EVERSION;
+		return JNI_EVERSION;
+	}
+
+	if STATUS
+		.compare_exchange(
+			VmCreationStatus::NotCreated as i32,
+			VmCreationStatus::Pending as i32,
+			Ordering::SeqCst,
+			Ordering::SeqCst,
+		)
+		.is_err()
+	{
+		return JNI_EEXIST;
 	}
 
 	let vm;
@@ -165,6 +193,8 @@ pub unsafe extern "system" fn JNI_CreateJavaVM(
 		},
 		Err(InitializationError::Other(e)) => {
 			// Otherwise, the error can just be returned to the caller
+			STATUS.store(VmCreationStatus::NotCreated as i32, Ordering::Release);
+
 			return e.as_jint();
 		},
 	}
@@ -175,6 +205,8 @@ pub unsafe extern "system" fn JNI_CreateJavaVM(
 		*pvm = vm.raw();
 		*penv = env.raw().cast();
 	}
+
+	STATUS.store(VmCreationStatus::Created as i32, Ordering::Release);
 
 	JNI_OK
 }
