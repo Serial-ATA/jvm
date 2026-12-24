@@ -9,7 +9,7 @@ use crate::heap::{INITIAL_HEAP_SIZE, MAX_HEAP_SIZE};
 use crate::native::jvm::system::SYSTEM_PROPERTIES;
 use crate::native::jvm::vm::PREVIEW_ENABLED;
 use crate::options::error::{OptionsError, SizeTarget};
-use crate::options::logging::{LogOptions, LogOptionsBuilder};
+use crate::options::logging::LogOptionsBuilder;
 
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::mem;
@@ -59,20 +59,10 @@ pub enum Verbosity {
 	Jni,
 }
 
+#[derive(Default)]
 pub struct JvmOptions {
 	hooks: Hooks,
 	verbosity: Option<Verbosity>,
-	pub logs: LogOptions,
-}
-
-impl Default for JvmOptions {
-	fn default() -> Self {
-		Self {
-			hooks: Hooks::default(),
-			verbosity: None,
-			logs: LogOptionsBuilder::default().build(),
-		}
-	}
 }
 
 /// Module CLI options -> system property
@@ -118,18 +108,14 @@ impl JvmOptions {
 
 		let mut raw_args = Vec::with_capacity(init.nOptions as usize);
 
-		let mut system_props_guard = SYSTEM_PROPERTIES.lock().unwrap();
+		// First pass, parsing and handling the special cases
 		for pos in 0..init.nOptions as usize {
 			let option = unsafe { *init.options.add(pos) };
 			let option_string_c = unsafe { CStr::from_ptr(option.optionString) };
 			let option_string = option_string_c.to_str()?;
 
-			let mut opt_split = option_string.splitn(2, '=');
-
-			let key = opt_split.next().unwrap();
-
 			// Special cases, no value
-			match key {
+			match option_string {
 				"vfprintf" => {
 					hooks.vfprintf =
 						unsafe { mem::transmute::<*mut c_void, VFPrintFHookFn>(option.extraInfo) };
@@ -145,7 +131,7 @@ impl JvmOptions {
 						unsafe { mem::transmute::<*mut c_void, AbortHookFn>(option.extraInfo) };
 					continue;
 				},
-				_ if let Some(verbosity_str) = key.strip_prefix("-verbose") => {
+				_ if let Some(verbosity_str) = option_string.strip_prefix("-verbose") => {
 					verbosity = Some(match verbosity_str.split_once(':') {
 						Some((_, target)) => match target {
 							"class" => Verbosity::Class,
@@ -161,6 +147,19 @@ impl JvmOptions {
 			}
 
 			raw_args.push(option_string.to_string());
+
+			// Setup logging *before* parsing anything else
+			if option_string.starts_with("-Xlog") {
+				logs.apply_option(logging::LogOption::from_str(option_string)?);
+			}
+		}
+
+		logs.build().apply();
+
+		let mut system_props_guard = SYSTEM_PROPERTIES.lock().unwrap();
+		for option_string in &raw_args {
+			let mut opt_split = option_string.splitn(2, '=');
+			let key = opt_split.next().unwrap();
 
 			match key {
 				"--enable-preview" => {
@@ -191,9 +190,8 @@ impl JvmOptions {
 				},
 				// Extra options
 				_ if let Some(extra_option) = option_string.strip_prefix("-X") => {
-					// -Xlog
+					// Already handled in the first pass
 					if extra_option.starts_with("log") {
-						logs.apply_option(logging::LogOption::from_str(option_string)?);
 						continue;
 					}
 
@@ -202,7 +200,7 @@ impl JvmOptions {
 						let size = ByteSize::from_str(size).map_err(|_| {
 							OptionsError::InvalidSize(
 								SizeTarget::InitialHeap,
-								option_string.to_string(),
+								option_string.clone(),
 							)
 						})?;
 
@@ -215,7 +213,7 @@ impl JvmOptions {
 						let size = ByteSize::from_str(size).map_err(|_| {
 							OptionsError::InvalidSize(
 								SizeTarget::InitialHeap,
-								option_string.to_string(),
+								option_string.clone(),
 							)
 						})?;
 
@@ -226,10 +224,7 @@ impl JvmOptions {
 					// -Xmx
 					if let Some(size) = extra_option.strip_prefix("mx") {
 						let size = ByteSize::from_str(size).map_err(|_| {
-							OptionsError::InvalidSize(
-								SizeTarget::MaxHeap,
-								option_string.to_string(),
-							)
+							OptionsError::InvalidSize(SizeTarget::MaxHeap, option_string.clone())
 						})?;
 
 						let _ = MAX_HEAP_SIZE.set(size.0);
@@ -249,11 +244,7 @@ impl JvmOptions {
 			.expect("should be set once");
 
 		system_props_guard.insert(String::from("java.vm.info"), vm_info_str());
-		Ok(Self {
-			hooks,
-			verbosity,
-			logs: logs.build(),
-		})
+		Ok(Self { hooks, verbosity })
 	}
 }
 

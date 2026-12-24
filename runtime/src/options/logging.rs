@@ -390,6 +390,12 @@ pub struct LogOptions {
 	outputs: Box<[LogOutput]>,
 }
 
+impl Default for LogOptions {
+	fn default() -> Self {
+		LogOptionsBuilder::default().build()
+	}
+}
+
 #[cfg(test)]
 impl From<LogOption> for LogOptions {
 	fn from(opt: LogOption) -> Self {
@@ -410,7 +416,7 @@ impl LogOptions {
 	}
 
 	pub fn get() -> &'static Self {
-		OPTIONS.get_or_init(|| LogOptionsBuilder::default().build())
+		OPTIONS.get_or_init(Self::default)
 	}
 
 	/// Whether all of the given tags in the set are enabled at the given [`LogLevel`] in at least one output.

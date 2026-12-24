@@ -6,6 +6,7 @@ use crate::native::jvm::strings::StringInterner;
 use crate::objects::instance::class::ClassInstance;
 use crate::objects::reference::Reference;
 use crate::options::JvmOptions;
+use crate::options::logging::LogOptions;
 use crate::symbols::sym;
 use crate::thread::exceptions::{Exception, Throws};
 use crate::thread::{JavaThread, JavaThreadBuilder};
@@ -43,14 +44,14 @@ pub enum InitializationError {
 pub fn create_java_vm(args: Option<&JavaVMInitArgs>) -> Result<JavaVm, InitializationError> {
 	platform::time::init();
 
-	let options = match args {
+	let _options = match args {
 		Some(args) => unsafe { JvmOptions::load(args) }
 			.map_err(|_| InitializationError::Other(JniError::InvalidArguments))?,
-		None => JvmOptions::default(),
+		None => {
+			LogOptions::default().apply();
+			JvmOptions::default()
+		},
 	};
-
-	// Initializes the logging
-	options.logs.apply();
 
 	if let Some(_vm_options) = crate::classpath::jimage::lookup_vm_options() {
 		// TODO: Actually parse the options, for now this is just here to load the JImage

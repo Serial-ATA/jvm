@@ -1,7 +1,7 @@
 use crate::classpath::loader::ClassLoader;
 use crate::initialization::initialize_thread;
 use crate::native::jvm::system::SYSTEM_PROPERTIES;
-use crate::options::JvmOptions;
+use crate::options::logging::LogOptions;
 use crate::thread::{JavaThread, JavaThreadBuilder};
 
 use std::sync::Once;
@@ -38,8 +38,7 @@ pub fn init_basic_shared_runtime() -> &'static JavaThread {
 		crate::heap::ensure_initialized();
 		crate::stack::ensure_initialized();
 
-		let options = JvmOptions::default();
-		options.logs.apply();
+		LogOptions::default().apply();
 
 		let thread = JavaThreadBuilder::new()
 			.finish(false)
