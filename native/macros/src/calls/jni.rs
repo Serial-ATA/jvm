@@ -77,7 +77,7 @@ pub struct JniFn {
 	pub errors: Vec<(Error, Span)>,
 }
 
-pub fn generate(input: &ItemFn, no_env: bool, no_strict_types: bool) -> JniFn {
+pub fn generate(input: &ItemFn, no_env: bool, no_strict_types: bool, mangle: bool) -> JniFn {
 	let mut errors = Vec::new();
 	super::validate_abi(&mut errors, input);
 	super::validate_params::<ParameterType>(
@@ -89,8 +89,14 @@ pub fn generate(input: &ItemFn, no_env: bool, no_strict_types: bool) -> JniFn {
 	);
 	validate_return(&mut errors, input, no_strict_types);
 
+	let mangle = if mangle {
+		quote! {}
+	} else {
+		quote! { #[unsafe(no_mangle)] }
+	};
+
 	let rust_fn = quote! {
-		#[unsafe(no_mangle)]
+		#mangle
 		#[allow(non_snake_case)]
 		#input
 	};

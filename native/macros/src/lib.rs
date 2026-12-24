@@ -20,12 +20,16 @@ fn quote_errors(errors: Vec<(calls::Error, proc_macro2::Span)>) -> Vec<proc_macr
 pub fn jni_call(args: TokenStream, input: TokenStream) -> TokenStream {
 	let mut no_env = false;
 	let mut no_strict_types = false;
+	let mut mangle = false;
 	let meta_parser = syn::meta::parser(|meta| {
 		if meta.path.is_ident("no_env") {
 			no_env = true;
 			Ok(())
 		} else if meta.path.is_ident("no_strict_types") {
 			no_strict_types = true;
+			Ok(())
+		} else if meta.path.is_ident("mangle") {
+			mangle = true;
 			Ok(())
 		} else {
 			Err(meta.error("unsupported property"))
@@ -35,7 +39,7 @@ pub fn jni_call(args: TokenStream, input: TokenStream) -> TokenStream {
 	parse_macro_input!(args with meta_parser);
 	let input = parse_macro_input!(input as syn::ItemFn);
 	let calls::jni::JniFn { rust_fn, errors } =
-		calls::jni::generate(&input, no_env, no_strict_types);
+		calls::jni::generate(&input, no_env, no_strict_types, mangle);
 
 	let errors = quote_errors(errors);
 	quote! {
