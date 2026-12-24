@@ -1,4 +1,5 @@
 use crate::logging::{LogLevel, Tag};
+use crate::options::ProductFlag;
 use crate::options::logging::{
 	LogOption, LogOptions, LogOptionsBuilder, LogOutputName, LogOutputOptions, Selection,
 	Selections,
@@ -47,5 +48,26 @@ fn jvm_log_options() {
 		let option = LogOption::from_str(opt_string).unwrap();
 		builder.apply_option(option);
 		assert_eq!(builder.build(), expected);
+	}
+}
+
+#[test]
+fn jvm_feature_toggles() {
+	let expectations: Vec<(&'static str, ProductFlag, bool)> = vec![
+		(
+			"+IgnoreUnrecognizedVMOptions",
+			ProductFlag::IgnoreUnrecognizedVMOptions,
+			true,
+		),
+		(
+			"-IgnoreUnrecognizedVMOptions",
+			ProductFlag::IgnoreUnrecognizedVMOptions,
+			false,
+		),
+	];
+
+	for (opt, flag, val) in expectations {
+		super::flags::parse_vm_flag(opt).unwrap();
+		assert_eq!(flag.get(), val);
 	}
 }

@@ -106,6 +106,7 @@ macro_rules! tags {
 
 tags! {
 	pub enum Tag {
+		Arguments = "arguments",
 		Class = "class",
 		Exceptions = "exceptions",
 		Init = "init",

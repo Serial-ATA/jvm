@@ -1,4 +1,5 @@
 mod error;
+mod flags;
 pub mod logging;
 #[cfg(test)]
 mod tests;
@@ -18,6 +19,8 @@ use std::sync::OnceLock;
 use ::jni::java_vm::{AbortHookFn, ExitHookFn, VFPrintFHookFn};
 use ::jni::sys::JavaVMInitArgs;
 use common::size::ByteSize;
+
+pub use flags::ProductFlag;
 
 unsafe extern "C" fn vfprintf_default(_stream: *mut c_void, _format: *const c_char, _: ...) {
 	todo!("vfprintf")
@@ -183,6 +186,9 @@ impl JvmOptions {
 					let val = opt_split.next().unwrap();
 					system_props_guard.insert(String::from(module_prop), String::from(val));
 				},
+				_ if let Some(vm_opt) = option_string.strip_prefix("-XX:") => {
+					flags::parse_vm_flag(vm_opt)?;
+				},
 				// Extra options
 				_ if let Some(extra_option) = option_string.strip_prefix("-X") => {
 					// -Xlog
@@ -231,7 +237,7 @@ impl JvmOptions {
 					}
 				},
 				_ => {
-					if !init.ignoreUnrecognized {
+					if !init.ignoreUnrecognized && !ProductFlag::IgnoreUnrecognizedVMOptions.get() {
 						return Err(OptionsError::UnrecognizedOption(key.to_string()));
 					}
 				},

@@ -1028,7 +1028,7 @@ mod tests {
 		stack.push_double(3.0);
 
 		// While doubles take up 2 slots, they're logically a single operand
-		let popped = stack.popn(2);
+		stack.popn(2);
 	}
 
 	#[test]

@@ -3,6 +3,7 @@ use crate::options::logging::LogParseError;
 use std::fmt::Display;
 use std::str::Utf8Error;
 
+#[derive(Debug)]
 pub enum SizeTarget {
 	InitialHeap,
 	MaxHeap,
@@ -17,6 +18,7 @@ impl Display for SizeTarget {
 	}
 }
 
+#[derive(Debug)]
 pub enum OptionsError {
 	UnrecognizedOption(String),
 	BadCstr(Utf8Error),
@@ -24,6 +26,8 @@ pub enum OptionsError {
 	Logging(LogParseError),
 	/// Failed to a parse a `<size>[unit]` string (e.g., `64m` in `-Xms64m`)
 	InvalidSize(SizeTarget, String),
+	MissingSetting(String),
+	InvalidVmOption(String),
 }
 
 impl Display for OptionsError {
@@ -33,6 +37,8 @@ impl Display for OptionsError {
 			Self::BadCstr(err) => write!(f, "Encountered a bad C string: {err}"),
 			Self::Logging(err) => err.fmt(f),
 			Self::InvalidSize(target, opt) => write!(f, "Invalid {target}: {opt}"),
+			Self::MissingSetting(opt) => write!(f, "Missing +/- setting for VM option '{opt}'"),
+			Self::InvalidVmOption(opt) => write!(f, "Improperly specified VM option '{opt}'"),
 		}
 	}
 }
