@@ -51,6 +51,7 @@ macro_rules! define_product_flags {
 define_product_flags! {
 	pub enum ProductFlags {
 		IgnoreUnrecognizedVMOptions = false,
+		WhiteBoxAPI = false,
 	}
 }
 
