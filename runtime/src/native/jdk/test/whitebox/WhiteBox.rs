@@ -1248,7 +1248,7 @@ pub extern "C" fn isCDSIncluded(_env: JniEnv, _whitebox: JObject) -> jboolean {
 
 #[jni_call]
 pub extern "C" fn isJFRIncluded(_env: JniEnv, _whitebox: JObject) -> jboolean {
-	unimplemented!("jdk.test.whitebox.WhiteBox#isJFRIncluded")
+	cfg!(feature = "jfr")
 }
 
 // The action runs with an old-epoch buffer once rotation shifts. It must not wait for rotation to finish.
@@ -1270,7 +1270,7 @@ pub extern "C" fn getJfrMethodState(_env: JniEnv, _whitebox: JObject, _method: J
 
 #[jni_call]
 pub extern "C" fn isDTraceIncluded(_env: JniEnv, _whitebox: JObject) -> jboolean {
-	unimplemented!("jdk.test.whitebox.WhiteBox#isDTraceIncluded")
+	cfg!(feature = "dtrace")
 }
 
 #[jni_call]
@@ -1448,7 +1448,7 @@ pub extern "C" fn verifyFrames(
 
 #[jni_call]
 pub extern "C" fn isJVMTIIncluded(_env: JniEnv, _whitebox: JObject) -> jboolean {
-	unimplemented!("jdk.test.whitebox.WhiteBox#isJVMTIIncluded")
+	cfg!(feature = "jvmti")
 }
 
 #[jni_call]

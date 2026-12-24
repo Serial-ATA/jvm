@@ -16,7 +16,7 @@ instructions.workspace = true
 jimage.workspace = true
 jmm.workspace = true
 jni.workspace = true
-jvmti.workspace = true
+jvmti = { workspace = true, optional = true }
 vm_symbols.workspace = true
 native-macros.workspace = true
 
@@ -42,7 +42,15 @@ jvm = { package = "runtime", path = ".", features = ["test-utils"] }
 platform = { workspace = true, features = ["test"] }
 
 [features]
-default = ["libffi"]
+default = ["libffi", "jvmti"]
+
+# JVM Tool Interface support
+jvmti = ["dep:jvmti"]
+# JDK Flight Recorder support
+jfr = []
+# DTrace support
+dtrace = []
+
 libffi = ["dep:libffi"]
 test-utils = ["platform/test"]
 
