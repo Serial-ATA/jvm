@@ -1446,8 +1446,17 @@ pub extern "C" fn checkThreadObjOfTerminatingThread(
 }
 
 #[jni_call]
-pub extern "C" fn getLibcName(_env: JniEnv, _whitebox: JObject) -> JString {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getLibcName")
+pub extern "C" fn getLibcName(env: JniEnv, _whitebox: JObject) -> JString {
+	let libc;
+	if cfg!(target_env = "") || cfg!(target_env = "gnu") {
+		libc = "gnu";
+	} else if cfg!(target_env = "musl") {
+		libc = "musl";
+	} else {
+		libc = "gnu"; // fallback
+	}
+
+	env.new_string_utf(libc).unwrap_or_else(|_| JString::null())
 }
 
 #[jni_call]
