@@ -2,7 +2,7 @@
 
 use alloc::borrow::Cow;
 
-#[derive(Debug)]
+#[derive(Copy, Clone, Debug)]
 pub enum Error {
 	ContainsNull(usize),
 	UnexpectedByte {

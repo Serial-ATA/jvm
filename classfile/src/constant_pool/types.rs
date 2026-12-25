@@ -299,6 +299,7 @@ pub enum ConstantPoolEntryError {
 		expected: ConstantPoolTag,
 		actual: ConstantPoolTag,
 	},
+	BadString(common::unicode::Error),
 }
 
 impl Display for ConstantPoolEntryError {
@@ -318,11 +319,18 @@ impl Display for ConstantPoolEntryError {
 			} => f.write_fmt(format_args!(
 				"Expected an entry of type `{expected:?}` at index {index}, got {actual:?}",
 			)),
+			ConstantPoolEntryError::BadString(e) => write!(f, "{e}"),
 		}
 	}
 }
 
 impl std::error::Error for ConstantPoolEntryError {}
+
+impl From<common::unicode::Error> for ConstantPoolEntryError {
+	fn from(e: common::unicode::Error) -> Self {
+		ConstantPoolEntryError::BadString(e)
+	}
+}
 
 pub trait CpEntry<'a> {
 	type Entry;

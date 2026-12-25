@@ -11,6 +11,7 @@ use crate::constant_pool::types::{
 use std::fmt::{Debug, Formatter};
 
 use common::int_types::{s4, s8, u2};
+use common::unicode;
 
 pub struct ResolvedAnnotation {
 	pub name: String,
@@ -30,7 +31,7 @@ impl ResolvedAnnotation {
 			.collect::<Result<Vec<_>, _>>()?;
 
 		Ok(Self {
-			name: String::from_utf8(name.to_vec()).unwrap(), // TODO: Error handling
+			name: unicode::decode(&name)?.to_string(),
 			element_value_pairs,
 		})
 	}
@@ -51,7 +52,7 @@ impl ResolvedElementValuePair {
 		let value = ResolvedElementValue::resolve_from(&raw_value_pair.value, constant_pool)?;
 
 		Ok(Self {
-			element_name: String::from_utf8(element_name.to_vec()).unwrap(), // TODO: Error handling
+			element_name: unicode::decode(&element_name)?.to_string(),
 			value,
 		})
 	}
@@ -114,7 +115,7 @@ impl ResolvedElementValue {
 
 			ElementValueType::String { const_value_index } => {
 				let raw = constant_pool.get::<types::raw::RawConstantUtf8>(*const_value_index)?;
-				value = ResolvedElementValueType::String(String::from_utf8(raw.to_vec()).unwrap()); // TODO: Error handling
+				value = ResolvedElementValueType::String(unicode::decode(&raw)?.to_string());
 			},
 			ElementValueType::Enum {
 				type_name_index,
@@ -125,8 +126,8 @@ impl ResolvedElementValue {
 				let const_value =
 					constant_pool.get::<types::raw::RawConstantUtf8>(*const_value_index)?;
 				value = ResolvedElementValueType::Enum {
-					type_name: String::from_utf8(type_name.to_vec()).unwrap(), /* TODO: Error handling */
-					const_value: String::from_utf8(const_value.to_vec()).unwrap(), /* TODO: Error handling */
+					type_name: unicode::decode(&type_name)?.to_string(),
+					const_value: unicode::decode(&const_value)?.to_string(),
 				};
 			},
 			ElementValueType::Class { .. } => todo!(),
