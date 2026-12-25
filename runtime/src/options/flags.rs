@@ -1,4 +1,3 @@
-use crate::logging::warn;
 use crate::options::error::OptionsError;
 
 use std::cell::SyncUnsafeCell;
@@ -42,7 +41,7 @@ macro_rules! define_vm_flags {
             }
 
             #[allow(dead_code)] // not all types are filled out yet
-            pub(super) unsafe fn set(self, val: $ty) {
+            unsafe fn set(self, val: $ty) {
                 match self {
                     $(
                         Self::$variant => unsafe { *$variant.get() = val },
@@ -92,6 +91,22 @@ macro_rules! define_vm_flags {
             )*
         )*
     }
+
+    fn set(full: &str, name: &str, val: &str) -> Result<(), OptionsError> {
+        match name {
+            $(
+                $(
+                    stringify!($variant) => {
+                        let val = val.parse().map_err(|_| OptionsError::InvalidVmOption(full.to_string()))?;
+                        unsafe { $enum_name::$variant.set(val); }
+                    },
+                )*
+            )*
+            _ => return Err(OptionsError::UnknownVmOption(name.to_string()))
+        }
+
+        Ok(())
+    }
     };
 }
 
@@ -139,7 +154,7 @@ pub(super) fn parse_vm_flag(opt: &str) -> Result<(), OptionsError> {
 		return Ok(());
 	}
 
-	let Some((_key, _val)) = opt.split_once('=') else {
+	let Some((key, val)) = opt.split_once('=') else {
 		if BooleanFlag::for_name(opt).is_some() {
 			return Err(OptionsError::MissingSetting(opt.to_string()));
 		}
@@ -147,7 +162,13 @@ pub(super) fn parse_vm_flag(opt: &str) -> Result<(), OptionsError> {
 		return Err(OptionsError::InvalidVmOption(opt.to_string()));
 	};
 
-	warn!(TARGETS: (Arguments), "unsupported option `{opt}`");
+	if let Err(e) = set(opt, key, val) {
+		if matches!(e, OptionsError::UnknownVmOption(_)) {
+			return Ok(()); // TODO: This should eventually error when more flags are supported
+		}
+
+		return Err(e);
+	}
 
 	Ok(())
 }
