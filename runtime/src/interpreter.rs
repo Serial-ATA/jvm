@@ -96,6 +96,11 @@ macro_rules! load_from_array {
 		let index = $frame.pop_int();
 
 		let object_ref = $frame.pop_reference();
+		if object_ref.is_null() {
+			Exception::new(ExceptionKind::NullPointerException).throw($frame.thread());
+			return;
+		}
+
 		let array_ref = object_ref.extract_primitive_array();
 
 		// TODO: Validate the type, right now the output is just trusted
@@ -144,6 +149,11 @@ macro_rules! store_into_array {
 		let index = $frame.pop_int();
 
 		let object_ref = $frame.pop_reference();
+		if object_ref.is_null() {
+			Exception::new(ExceptionKind::NullPointerException).throw($frame.thread());
+			return;
+		}
+
 		let array_ref = object_ref.extract_primitive_array();
 
 		if let Throws::Exception(e) = array_ref.store(index, value) {
@@ -349,6 +359,11 @@ impl Interpreter {
                     let index = frame.pop_int();
             
                     let object_ref = frame.pop_reference();
+                    if object_ref.is_null() {
+                        Exception::new(ExceptionKind::NullPointerException).throw(frame.thread());
+                        return;
+                    }
+
                     let array_ref = object_ref.extract_object_array();
         
                     let op = match array_ref.array_get(index) {
@@ -412,6 +427,11 @@ impl Interpreter {
                     let index = frame.pop_int();
             
                     let object_ref = frame.pop_reference();
+                    if object_ref.is_null() {
+                        Exception::new(ExceptionKind::NullPointerException).throw(frame.thread());
+                        return;
+                    }
+
                     let array_ref = object_ref.extract_object_array();
             
                     if let Throws::Exception(e) = array_ref.store(index, value) {
@@ -599,6 +619,10 @@ impl Interpreter {
                     }
 
                     let object_ref = frame.pop_reference();
+                    if object_ref.is_null() {
+                        Exception::new(ExceptionKind::NullPointerException).throw(frame.thread());
+                        return;
+                    }
 
                     let field_value = object_ref.get_field_value(field);
                     frame.push_op(field_value);
@@ -618,6 +642,10 @@ impl Interpreter {
 
                     let value = frame.pop();
                     let object_ref = frame.pop_reference();
+                    if object_ref.is_null() {
+                        Exception::new(ExceptionKind::NullPointerException).throw(frame.thread());
+                        return;
+                    }
 
                     object_ref.put_field_value(field, value);
                 },
@@ -727,10 +755,20 @@ impl Interpreter {
                 OpCode::checkcast => { Self::instanceof_checkcast(frame, opcode) },
                 OpCode::monitorenter => {
                     let object_ref = frame.pop_reference();
+                    if object_ref.is_null() {
+                        Exception::new(ExceptionKind::NullPointerException).throw(frame.thread());
+                        return;
+                    }
+
                     object_ref.monitor_enter(frame.thread())
                 },
                 OpCode::monitorexit => {
                     let object_ref = frame.pop_reference();
+                    if object_ref.is_null() {
+                        Exception::new(ExceptionKind::NullPointerException).throw(frame.thread());
+                        return;
+                    }
+
                     object_ref.monitor_exit(frame.thread())
                 };
 
