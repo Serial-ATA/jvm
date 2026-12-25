@@ -73,12 +73,7 @@ pub extern "C" fn JVM_DesiredAssertionStatus(
 	if let Some(target_package) = target_package {
 		let mut target_package_str = target_package.as_str();
 
-		loop {
-			let Some((next_target_package_str, package)) = target_package_str.rsplit_once('/')
-			else {
-				break;
-			};
-
+		while let Some((next_target_package_str, package)) = target_package_str.rsplit_once('/') {
 			for (package_name, enabled) in assertions.packages.iter().copied() {
 				if package == package_name.as_str() {
 					return enabled;

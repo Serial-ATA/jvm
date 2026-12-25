@@ -91,8 +91,17 @@ where
 
 		let encoded_str;
 		if is_latin1 {
-			let byte_slice: &[jbyte] = bytemuck::cast_slice(string);
-			encoded_str = Cow::Borrowed(byte_slice);
+			if string.is_ascii() {
+				let byte_slice: &[jbyte] = bytemuck::cast_slice(string);
+				encoded_str = Cow::Borrowed(byte_slice);
+			} else {
+				// SAFETY: `string` is valid UTF-8
+				let s: &str = unsafe { std::str::from_utf8_unchecked(string) };
+
+				// `string` is non-ASCII UTF-8, so we'll have to narrow it
+				let latin1_bytes = s.chars().map(|c| c as u8 as jbyte).collect::<Vec<jbyte>>();
+				encoded_str = Cow::Owned(latin1_bytes);
+			}
 		} else if is_utf8 {
 			// SAFETY: &[u8] and &str have the same layout
 			let string: &str = unsafe { std::mem::transmute(string) };
@@ -144,7 +153,7 @@ fn str_is_latin1(string: &[u8]) -> bool {
 	let mut prev = 0;
 	for byte in string {
 		// 0x80 denotes a multibyte sequence, but could also be a valid Latin-1 character
-		if (*byte & 0xC0) == 0x80 && prev <= 0xC3 {
+		if (*byte & 0xC0) == 0x80 && prev > 0xC3 {
 			return false;
 		}
 		prev = *byte;

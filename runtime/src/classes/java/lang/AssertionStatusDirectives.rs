@@ -16,15 +16,15 @@ use instructions::Operand;
 use jni::sys::jint;
 
 /// Create a new `java.lang.AssertionStatusDirectives` instance
-pub fn new(assertions: &Assertions) -> Throws<ClassInstanceRef> {
+pub(crate) fn new(assertions: &Assertions) -> Throws<ClassInstanceRef> {
 	fn init_arrays(
 		assertions: &[(Symbol, bool)],
 	) -> Throws<(ObjectArrayInstanceRef, PrimitiveArrayInstanceRef)> {
-		let mut names = ObjectArrayInstance::new(
+		let names = ObjectArrayInstance::new(
 			assertions.len() as jint,
 			globals::classes::java_lang_String(),
 		)?;
-		let mut enabled_arr = PrimitiveArrayInstance::new_from_type(
+		let enabled_arr = PrimitiveArrayInstance::new_from_type(
 			TypeCode::Boolean as u1,
 			assertions.len() as jint,
 		)?;
@@ -34,7 +34,7 @@ pub fn new(assertions: &Assertions) -> Throws<ClassInstanceRef> {
 			// SAFETY: Guaranteed to be within bounds
 			unsafe {
 				names.store_unchecked(index, Reference::class(name));
-				enabled_arr.store_unchecked(index, Operand::Int(*enabled as jint));
+				enabled_arr.store_unchecked(index, Operand::Int(jint::from(*enabled)));
 			}
 		}
 
@@ -66,7 +66,7 @@ pub fn new(assertions: &Assertions) -> Throws<ClassInstanceRef> {
 
 	instance.put_field_value0(
 		deflt_field_index(),
-		Operand::Int(assertions.user_default as jint),
+		Operand::Int(jint::from(assertions.user_default)),
 	);
 
 	Throws::Ok(instance)

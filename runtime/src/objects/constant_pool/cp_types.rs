@@ -10,7 +10,7 @@ use crate::objects::method::Method;
 use crate::objects::reference::Reference;
 use crate::symbols::{Symbol, sym};
 use crate::thread::JavaThread;
-use crate::thread::exceptions::{Throws, throw};
+use crate::thread::exceptions::{Exception, ExceptionKind, Throws, throw};
 use crate::{classes, globals, java_call};
 
 use classfile::MethodDescriptor;
@@ -18,6 +18,7 @@ use classfile::constant_pool::types::{
 	CpEntry, LoadableConstantPoolValueInner, ReferenceEntry, ReferenceKind, raw as raw_types,
 };
 use common::int_types::{s4, s8, u1, u2};
+use common::unicode;
 use instructions::Operand;
 
 /// A constant pool entry of any type
@@ -251,10 +252,18 @@ impl EntryType for ConstantUtf8 {
 		_: u2,
 		value: <Self::RawEntryType as CpEntry<'_>>::Entry,
 	) -> Throws<ResolvedEntry> {
-		let utf8 = Symbol::intern(&*value);
-		Throws::Ok(ResolvedEntry {
-			constant_utf8: utf8,
-		})
+		match unicode::decode(&value) {
+			Ok(value) => {
+				let utf8 = Symbol::intern(&*value);
+				Throws::Ok(ResolvedEntry {
+					constant_utf8: utf8,
+				})
+			},
+			Err(_) => Throws::Exception(Exception::with_message(
+				ExceptionKind::ClassFormatError,
+				"malformed UTF-8 constant",
+			)),
+		}
 	}
 }
 
@@ -357,8 +366,8 @@ impl EntryType for InvokeDynamic {
 				LoadableConstantPoolValueInner::Class(_) => {
 					r = Reference::mirror(cp.get::<Class>(arg.index)?.mirror());
 				},
-				LoadableConstantPoolValueInner::String(ref val) => {
-					let sym = Symbol::intern(val);
+				LoadableConstantPoolValueInner::String(_) => {
+					let sym = cp.get::<String>(arg.index)?;
 					r = Reference::class(StringInterner::intern(sym));
 				},
 				LoadableConstantPoolValueInner::MethodHandle(_) => {
@@ -699,8 +708,16 @@ impl EntryType for String {
 		_: u2,
 		value: <Self::RawEntryType as CpEntry<'_>>::Entry,
 	) -> Throws<ResolvedEntry> {
-		let string = Symbol::intern(&*value);
-		Throws::Ok(ResolvedEntry { string })
+		match unicode::decode(&value) {
+			Ok(value) => {
+				let string = Symbol::intern(&*value);
+				Throws::Ok(ResolvedEntry { string })
+			},
+			Err(_) => Throws::Exception(Exception::with_message(
+				ExceptionKind::ClassFormatError,
+				"malformed UTF-8 constant",
+			)),
+		}
 	}
 }
 

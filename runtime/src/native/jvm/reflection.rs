@@ -819,19 +819,19 @@ pub extern "C" fn JVM_AreNestMates(env: JniEnv, current: JClass, member: JClass)
 
 #[jni_call]
 pub extern "C" fn JVM_GetNestHost(env: JniEnv, current: JClass) -> JClass {
-    let thread = unsafe { env.thread() };
+	let thread = unsafe { env.thread() };
 
-    let Some(current) = (unsafe { current.to_reference() }) else {
-        panic!("JVM_GetNestHost called with null `current` class");
-    };
+	let Some(current) = (unsafe { current.to_reference() }) else {
+		panic!("JVM_GetNestHost called with null `current` class");
+	};
 
-    let nest_host = handle_exception!(
-        JClass::null(),
-        thread,
-        current.extract_target_class().nest_host(thread)
-    );
+	let nest_host = handle_exception!(
+		JClass::null(),
+		thread,
+		current.extract_target_class().nest_host(thread)
+	);
 
-    thread.jni_refs().allocate_wrapped(nest_host)
+	thread.jni_refs().allocate_wrapped(nest_host)
 }
 
 #[jni_call]
