@@ -886,17 +886,17 @@ pub extern "C" fn rootChunkWordSize(_env: JniEnv, _whitebox: JObject) -> jlong {
 
 #[jni_call]
 pub extern "C" fn isGCSupported(_env: JniEnv, _whitebox: JObject, _name: jint) -> jboolean {
-	unimplemented!("jdk.test.whitebox.WhiteBox#isGCSupported")
+	false
 }
 
 #[jni_call]
 pub extern "C" fn isGCSelected(_env: JniEnv, _whitebox: JObject, _name: jint) -> jboolean {
-	unimplemented!("jdk.test.whitebox.WhiteBox#isGCSelected")
+	false
 }
 
 #[jni_call]
 pub extern "C" fn isGCSelectedErgonomically(_env: JniEnv, _whitebox: JObject) -> jboolean {
-	unimplemented!("jdk.test.whitebox.WhiteBox#isGCSelectedErgonomically")
+	false
 }
 
 // Force Young GC
@@ -1524,7 +1524,7 @@ pub extern "C" fn rss(_env: JniEnv, _whitebox: JObject) -> jlong {
 
 #[jni_call]
 pub extern "C" fn isStatic(_env: JniEnv, _whitebox: JObject) -> jboolean {
-	unimplemented!("jdk.test.whitebox.WhiteBox#isStatic")
+	crate::native::jvm::vm::JVM_IsStaticallyLinked()
 }
 
 #[jni_call]

@@ -54,6 +54,7 @@ define_vm_flags! {
 	pub enum BooleanFlag: bool {
 		IgnoreUnrecognizedVMOptions = false,
 		WhiteBoxAPI = false,
+		VMContinuations = false,
 	};
 
 	pub enum IntFlag: i32 {};

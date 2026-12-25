@@ -62,7 +62,7 @@ pub extern "C" fn JVM_IsForeignLinkerSupported() -> jboolean {
 
 #[jni_call(no_env)]
 pub extern "C" fn JVM_IsStaticallyLinked() -> jboolean {
-	todo!()
+	false // TODO: Support static linking maybe
 }
 
 #[jni_call]

@@ -256,7 +256,7 @@ impl JvmOptions {
 
 fn vm_info_str() -> String {
 	format!(
-		"interpreted, based on OpenJDK {}",
+		"interpreted mode, based on OpenJDK {}",
 		env!("TARGET_OPENJDK_TAG")
 	)
 }

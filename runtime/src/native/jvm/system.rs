@@ -190,9 +190,16 @@ pub static SYSTEM_PROPERTIES: LazyLock<Mutex<HashMap<String, String>>> = LazyLoc
 		String::from("java.vm.specification.name"),
 		String::from(VM_SPECIFICATION_NAME),
 	);
-	m.insert(String::from("java.vm.name"), String::from(VM_NAME));
+	m.insert(
+		String::from("java.vm.name"),
+		format!("{VM_NAME} 64-Bit Server VM"),
+	);
 	m.insert(String::from("java.vm.version"), String::from(VM_VERSION));
 	m.insert(String::from("java.vm.vendor"), String::from(VM_VENDOR));
+
+	// Always at the release level
+	m.insert(String::from("jdk.debug"), String::from("release"));
+
 	m.insert(
 		String::from("java.library.path"),
 		platform::env::java_library_path(),
