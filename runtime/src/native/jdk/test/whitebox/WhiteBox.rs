@@ -36,7 +36,7 @@ pub extern "C" fn getHeapOopSize(_env: JniEnv, _whitebox: JObject) -> jint {
 
 #[jni_call]
 pub extern "C" fn getVMPageSize(_env: JniEnv, _whitebox: JObject) -> jint {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getVMPageSize")
+	platform::env::page_size() as jint
 }
 
 #[jni_call]

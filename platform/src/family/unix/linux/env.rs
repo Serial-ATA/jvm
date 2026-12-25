@@ -2,6 +2,7 @@ use std::ffi::{CStr, OsStr};
 use std::mem;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use libc::{Dl_info, dladdr};
 
@@ -67,4 +68,17 @@ pub fn extensions_dirs(java_home_path: &Path) -> String {
 		"{}{EXTENSIONS_DIR}:{SYS_EXTENSIONS_DIR}{EXTENSIONS_DIR}",
 		java_home_path.display()
 	)
+}
+
+pub fn page_size() -> usize {
+	static PAGE_SIZE: LazyLock<usize> = LazyLock::new(|| {
+		let ret = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+		if ret < 0 {
+			panic!("`sysconf` failed: {}", std::io::Error::last_os_error());
+		}
+
+		ret as usize
+	});
+
+	*PAGE_SIZE
 }
