@@ -480,12 +480,12 @@ impl Class {
 			return external_name;
 		}
 
-		let signature = Symbol::intern(self.name().as_str().replace('/', "."));
+		let external_name = Symbol::intern(self.name().as_str().replace('/', "."));
 		unsafe {
-			(*self.misc_cache.get()).signature = Some(signature);
+			(*self.misc_cache.get()).external_name = Some(external_name);
 		}
 
-		signature
+		external_name
 	}
 
 	pub fn external_kind(&self) -> &'static str {
