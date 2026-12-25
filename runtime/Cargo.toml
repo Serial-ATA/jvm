@@ -44,6 +44,8 @@ platform = { workspace = true, features = ["test"] }
 [features]
 default = ["libffi", "jvmti"]
 
+# Class Data Sharing support
+cds = []
 # JVM Tool Interface support
 jvmti = ["dep:jvmti"]
 # JDK Flight Recorder support

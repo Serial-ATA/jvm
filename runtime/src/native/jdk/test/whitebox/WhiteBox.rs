@@ -1257,7 +1257,7 @@ pub extern "C" fn isSharedClass(_env: JniEnv, _whitebox: JObject, _c: JClass) ->
 
 #[jni_call]
 pub extern "C" fn isCDSIncluded(_env: JniEnv, _whitebox: JObject) -> jboolean {
-	unimplemented!("jdk.test.whitebox.WhiteBox#isCDSIncluded")
+	cfg!(feature = "cds")
 }
 
 #[jni_call]
