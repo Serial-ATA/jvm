@@ -980,8 +980,13 @@ pub extern "C" fn getThreadRemainingStackSize(_env: JniEnv, _whitebox: JObject) 
 // CPU features
 
 #[jni_call]
-pub extern "C" fn getCPUFeatures(_env: JniEnv, _whitebox: JObject) -> JString {
-	unimplemented!("jdk.test.whitebox.WhiteBox#getCPUFeatures")
+pub extern "C" fn getCPUFeatures(env: JniEnv, _whitebox: JObject) -> JString {
+	let thread = unsafe { env.thread() };
+
+	let string = classes::java::lang::String::new(platform::cpu_features());
+
+	let ptr = thread.jni_refs().allocate(Reference::class(string));
+	unsafe { JString::from_raw(ptr) }
 }
 
 // VM flags

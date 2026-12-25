@@ -1,5 +1,5 @@
 use crate::logging::{LogLevel, Tag};
-use crate::options::ProductFlag;
+use crate::options::flags::BooleanFlag;
 use crate::options::logging::{
 	LogOption, LogOptions, LogOptionsBuilder, LogOutputName, LogOutputOptions, Selection,
 	Selections,
@@ -53,15 +53,15 @@ fn jvm_log_options() {
 
 #[test]
 fn jvm_feature_toggles() {
-	let expectations: Vec<(&'static str, ProductFlag, bool)> = vec![
+	let expectations: Vec<(&'static str, BooleanFlag, bool)> = vec![
 		(
 			"+IgnoreUnrecognizedVMOptions",
-			ProductFlag::IgnoreUnrecognizedVMOptions,
+			BooleanFlag::IgnoreUnrecognizedVMOptions,
 			true,
 		),
 		(
 			"-IgnoreUnrecognizedVMOptions",
-			ProductFlag::IgnoreUnrecognizedVMOptions,
+			BooleanFlag::IgnoreUnrecognizedVMOptions,
 			false,
 		),
 	];
