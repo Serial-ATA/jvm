@@ -4,9 +4,9 @@ use crate::objects::constant_pool::cp_types::{InvokeDynamicEntry, MethodEntry};
 use crate::objects::field::Field;
 use crate::objects::reference::Reference;
 use crate::symbols::Symbol;
-use crate::thread::exceptions::{Exception, Throws, throw};
+use crate::thread::exceptions::{Exception, Throws};
 
-use std::sync::Mutex;
+use std::sync::RwLock;
 
 use classfile::constant_pool::types::CpEntry;
 use common::int_types::{s4, s8, u2};
@@ -36,13 +36,48 @@ enum ConstantPoolEntryValue {
 }
 
 pub(super) struct ConstantPoolEntry {
-	value: Mutex<ConstantPoolEntryValue>,
+	value: RwLock<ConstantPoolEntryValue>,
 }
 
 impl ConstantPoolEntry {
 	pub(super) fn new() -> Self {
 		Self {
-			value: Mutex::new(ConstantPoolEntryValue::Pending),
+			value: RwLock::new(ConstantPoolEntryValue::Pending),
+		}
+	}
+
+	fn get_or_resolve<T: cp_types::EntryType>(
+		&self,
+		resolver: impl FnOnce() -> Throws<ResolvedEntry>,
+	) -> Throws<T::Resolved> {
+		{
+			let value = self.value.read().unwrap();
+			match &*value {
+				ConstantPoolEntryValue::Failed(e) => return Throws::Exception(e.clone()),
+				ConstantPoolEntryValue::Resolved(resolved) => {
+					return Throws::Ok(T::resolved_entry(*resolved));
+				},
+				ConstantPoolEntryValue::Pending => {},
+			}
+		}
+
+		let result = resolver();
+
+		let mut value = self.value.write().unwrap();
+		match &*value {
+			ConstantPoolEntryValue::Pending => match result {
+				Throws::Ok(resolved) => {
+					*value = ConstantPoolEntryValue::Resolved(resolved);
+					Throws::Ok(T::resolved_entry(resolved))
+				},
+				Throws::Exception(e) => {
+					*value = ConstantPoolEntryValue::Failed(e.clone());
+					Throws::Exception(e)
+				},
+			},
+			// Already resolved, just return the existing value
+			ConstantPoolEntryValue::Failed(e) => Throws::Exception(e.clone()),
+			ConstantPoolEntryValue::Resolved(resolved) => Throws::Ok(T::resolved_entry(*resolved)),
 		}
 	}
 
@@ -58,27 +93,10 @@ impl ConstantPoolEntry {
 		cp: &super::ConstantPool,
 		index: u2,
 	) -> Throws<T::Resolved> {
-		let Ok(mut value) = self.value.try_lock() else {
-			throw!(@DEFER VirtualMachineError, "re-entrant resolution")
-		};
-
-		match &*value {
-			ConstantPoolEntryValue::Failed(e) => Throws::Exception(e.clone()),
-			ConstantPoolEntryValue::Resolved(resolved) => Throws::Ok(T::resolved_entry(*resolved)),
-			ConstantPoolEntryValue::Pending => match T::resolve(class, cp, index) {
-				Throws::Ok(resolved) => {
-					*value = ConstantPoolEntryValue::Resolved(resolved);
-					Throws::Ok(T::resolved_entry(resolved))
-				},
-				Throws::Exception(e) => {
-					*value = ConstantPoolEntryValue::Failed(e.clone());
-					Throws::Exception(e)
-				},
-			},
-		}
+		self.get_or_resolve::<T>(|| T::resolve(class, cp, index))
 	}
 
-	/// Attempt to overwrite the value in the entry
+	/// Attempt to resolve this entry using a pre-extracted raw value
 	///
 	/// # Safety
 	///
@@ -95,20 +113,7 @@ impl ConstantPoolEntry {
 		index: u2,
 		value: <T::RawEntryType as CpEntry<'_>>::Entry,
 	) -> Throws<T::Resolved> {
-		let Ok(mut value_field) = self.value.try_lock() else {
-			throw!(@DEFER VirtualMachineError, "re-entrant resolution")
-		};
-
-		match T::resolve_with(class, cp, index, value) {
-			Throws::Ok(resolved) => {
-				*value_field = ConstantPoolEntryValue::Resolved(resolved);
-				Throws::Ok(T::resolved_entry(resolved))
-			},
-			Throws::Exception(e) => {
-				*value_field = ConstantPoolEntryValue::Failed(e.clone());
-				Throws::Exception(e)
-			},
-		}
+		self.get_or_resolve::<T>(|| T::resolve_with(class, cp, index, value))
 	}
 
 	/// Set a new value for this entry
@@ -117,6 +122,6 @@ impl ConstantPoolEntry {
 	///
 	/// The caller must ensure that the `resolved` type matches the expected type of this entry.
 	pub(super) unsafe fn set_resolved(&self, resolved: ResolvedEntry) {
-		*self.value.lock().unwrap() = ConstantPoolEntryValue::Resolved(resolved);
+		*self.value.write().unwrap() = ConstantPoolEntryValue::Resolved(resolved);
 	}
 }
