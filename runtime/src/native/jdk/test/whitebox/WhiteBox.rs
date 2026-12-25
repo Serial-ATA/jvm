@@ -423,12 +423,12 @@ pub extern "C" fn NMTArenaMalloc(_env: JniEnv, _whitebox: JObject, _arena: jlong
 
 #[jni_call]
 pub extern "C" fn isAsanEnabled(_env: JniEnv, _whitebox: JObject) -> jboolean {
-	unimplemented!("jdk.test.whitebox.WhiteBox#isAsanEnabled")
+	cfg!(asan)
 }
 
 #[jni_call]
 pub extern "C" fn isUbsanEnabled(_env: JniEnv, _whitebox: JObject) -> jboolean {
-	unimplemented!("jdk.test.whitebox.WhiteBox#isUbsanEnabled")
+	false
 }
 
 // Compiler
