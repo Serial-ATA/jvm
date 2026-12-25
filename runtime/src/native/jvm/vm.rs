@@ -57,7 +57,7 @@ pub extern "C" fn JVM_IsContinuationsSupported() -> jboolean {
 
 #[jni_call(no_env)]
 pub extern "C" fn JVM_IsForeignLinkerSupported() -> jboolean {
-	todo!()
+	platform::linker::supports_foreign_linker()
 }
 
 #[jni_call(no_env)]

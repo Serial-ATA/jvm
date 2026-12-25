@@ -1,4 +1,6 @@
 mod features;
+pub(super) mod linker;
+
 use features::{CpuFeature, CpuFeatureSet};
 
 use std::arch::x86_64 as arch;

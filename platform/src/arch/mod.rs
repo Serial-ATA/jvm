@@ -1,3 +1,5 @@
+pub mod linker;
+
 use std::sync::LazyLock;
 
 cfg_select! {
