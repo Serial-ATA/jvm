@@ -250,6 +250,11 @@ impl JvmOptions {
 			.expect("should be set once");
 
 		system_props_guard.insert(String::from("java.vm.info"), vm_info_str());
+
+		if BooleanFlag::PrintFlagsFinal.get() {
+			flags::print();
+		}
+
 		Ok(Self { hooks, verbosity })
 	}
 }

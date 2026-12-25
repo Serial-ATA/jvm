@@ -1,6 +1,7 @@
 use crate::native::jni::JniEnvExt;
 use crate::objects::instance::array::{Array, ObjectArrayInstance};
 use crate::objects::reference::Reference;
+use crate::options::flags::BooleanFlag;
 use crate::thread::exceptions::handle_exception;
 use crate::{classes, globals};
 
@@ -52,7 +53,7 @@ pub extern "C" fn JVM_IsPreviewEnabled() -> jboolean {
 
 #[jni_call(no_env)]
 pub extern "C" fn JVM_IsContinuationsSupported() -> jboolean {
-	false // TODO: Continuations support
+	BooleanFlag::VMContinuations.get()
 }
 
 #[jni_call(no_env)]
