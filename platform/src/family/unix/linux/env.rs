@@ -73,9 +73,11 @@ pub fn extensions_dirs(java_home_path: &Path) -> String {
 pub fn page_size() -> usize {
 	static PAGE_SIZE: LazyLock<usize> = LazyLock::new(|| {
 		let ret = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-		if ret < 0 {
-			panic!("`sysconf` failed: {}", std::io::Error::last_os_error());
-		}
+		assert!(
+			ret >= 0,
+			"`sysconf` failed: {}",
+			std::io::Error::last_os_error()
+		);
 
 		ret as usize
 	});

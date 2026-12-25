@@ -13,10 +13,11 @@ use std::ptr;
 
 use ::jni::env::JniEnv;
 use ::jni::sys::{
-	JNI_ABORT, JNI_COMMIT, JNIEnv, jarray, jboolean, jbooleanArray, jbyte, jbyteArray, jchar,
-	jcharArray, jclass, jdouble, jdoubleArray, jfloat, jfloatArray, jint, jintArray, jlong,
-	jlongArray, jobject, jobjectArray, jshort, jshortArray, jsize,
+	JNI_ABORT, JNI_COMMIT, JNI_FALSE, JNI_TRUE, JNIEnv, jarray, jboolean, jbooleanArray, jbyte,
+	jbyteArray, jchar, jcharArray, jclass, jdouble, jdoubleArray, jfloat, jfloatArray, jint,
+	jintArray, jlong, jlongArray, jobject, jobjectArray, jshort, jshortArray, jsize,
 };
+use common::box_slice;
 use common::int_types::u1;
 
 #[unsafe(no_mangle)]
@@ -185,6 +186,71 @@ macro_rules! define_primitive_array_methods {
                     e.throw(thread);
                 }
             }
+
+            #[unsafe(no_mangle)]
+            pub unsafe extern "system" fn [<Get $java_type:camel ArrayElements>](
+                env: *mut JNIEnv,
+                array: $jni_type,
+                isCopy: *mut jboolean,
+            ) -> *mut $rust_component_type {
+                let thread = JavaThread::current();
+                assert_eq!(thread.env().raw(), env);
+
+                let Some(array) = (unsafe { array.to_reference() }) else {
+                    panic!("Invalid arguments to `{}`", stringify!([<Get $java_type:camel ArrayElements>]));
+                };
+                let array = array.extract_primitive_array();
+
+                let elements = array.as_slice::<$rust_component_type>();
+                if elements.is_empty() {
+                    if !isCopy.is_null() {
+                        unsafe { *isCopy = JNI_FALSE }
+                    }
+
+                    todo!()
+                }
+
+                let mut copy = box_slice![Default::default(); elements.len()];
+
+                if !isCopy.is_null() {
+                    unsafe { *isCopy = JNI_TRUE }
+                }
+
+                copy.copy_from_slice(elements);
+                Box::into_raw(copy).cast()
+            }
+
+            #[unsafe(no_mangle)]
+            pub unsafe extern "system" fn [<Release $java_type:camel ArrayElements>](
+                env: *mut JNIEnv,
+                array: $jni_type,
+                elems: *mut $rust_component_type,
+                mode: jint,
+            ) {
+                let thread = JavaThread::current();
+                assert_eq!(thread.env().raw(), env);
+
+                let Some(array) = (unsafe { array.to_reference() }) else {
+                    panic!("Invalid arguments to `{}`", stringify!([<Get $java_type:camel ArrayElements>]));
+                };
+                let array = array.extract_primitive_array();
+
+                if array.is_empty() {
+                    return; // Nothing to do
+                }
+
+                let mut elems = unsafe { Box::from_raw(elems.cast_slice(array.len())) };
+                if mode == 0 || mode == JNI_COMMIT {
+                    handle_exception!(thread, array.write_region(0, &mut elems));
+                }
+
+                if mode == 0 || mode == JNI_ABORT {
+                    drop(elems);
+                    return;
+                }
+
+                std::mem::forget(elems);
+            }
         }
         )*
     }
@@ -199,158 +265,6 @@ define_primitive_array_methods! {
 	[long, jlongArray, jlong, TypeCode::Long],
 	[float, jfloatArray, jfloat, TypeCode::Float],
 	[double, jdoubleArray, jdouble, TypeCode::Double],
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn GetBooleanArrayElements(
-	env: *mut JNIEnv,
-	array: jbooleanArray,
-	isCopy: *mut jboolean,
-) -> *mut jboolean {
-	unimplemented!("jni::GetBooleanArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn GetByteArrayElements(
-	env: *mut JNIEnv,
-	array: jbyteArray,
-	isCopy: *mut jboolean,
-) -> *mut jbyte {
-	unimplemented!("jni::GetByteArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn GetCharArrayElements(
-	env: *mut JNIEnv,
-	array: jcharArray,
-	isCopy: *mut jboolean,
-) -> *mut jchar {
-	unimplemented!("jni::GetCharArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn GetShortArrayElements(
-	env: *mut JNIEnv,
-	array: jshortArray,
-	isCopy: *mut jboolean,
-) -> *mut jshort {
-	unimplemented!("jni::GetShortArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn GetIntArrayElements(
-	env: *mut JNIEnv,
-	array: jintArray,
-	isCopy: *mut jboolean,
-) -> *mut jint {
-	unimplemented!("jni::GetIntArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn GetLongArrayElements(
-	env: *mut JNIEnv,
-	array: jlongArray,
-	isCopy: *mut jboolean,
-) -> *mut jlong {
-	unimplemented!("jni::GetLongArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn GetFloatArrayElements(
-	env: *mut JNIEnv,
-	array: jfloatArray,
-	isCopy: *mut jboolean,
-) -> *mut jfloat {
-	unimplemented!("jni::GetFloatArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn GetDoubleArrayElements(
-	env: *mut JNIEnv,
-	array: jdoubleArray,
-	isCopy: *mut jboolean,
-) -> *mut jdouble {
-	unimplemented!("jni::GetDoubleArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn ReleaseBooleanArrayElements(
-	env: *mut JNIEnv,
-	array: jbooleanArray,
-	elems: *mut jboolean,
-	mode: jint,
-) {
-	unimplemented!("jni::ReleaseBooleanArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn ReleaseByteArrayElements(
-	env: *mut JNIEnv,
-	array: jbyteArray,
-	elems: *mut jbyte,
-	mode: jint,
-) {
-	unimplemented!("jni::ReleaseByteArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn ReleaseCharArrayElements(
-	env: *mut JNIEnv,
-	array: jcharArray,
-	elems: *mut jchar,
-	mode: jint,
-) {
-	unimplemented!("jni::ReleaseCharArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn ReleaseShortArrayElements(
-	env: *mut JNIEnv,
-	array: jshortArray,
-	elems: *mut jshort,
-	mode: jint,
-) {
-	unimplemented!("jni::ReleaseShortArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn ReleaseIntArrayElements(
-	env: *mut JNIEnv,
-	array: jintArray,
-	elems: *mut jint,
-	mode: jint,
-) {
-	unimplemented!("jni::ReleaseIntArrayElements");
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn ReleaseLongArrayElements(
-	env: *mut JNIEnv,
-	array: jlongArray,
-	elems: *mut jlong,
-	mode: jint,
-) {
-	unimplemented!("jni::ReleaseLongArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn ReleaseFloatArrayElements(
-	env: *mut JNIEnv,
-	array: jfloatArray,
-	elems: *mut jfloat,
-	mode: jint,
-) {
-	unimplemented!("jni::ReleaseFloatArrayElements")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn ReleaseDoubleArrayElements(
-	env: *mut JNIEnv,
-	array: jdoubleArray,
-	elems: *mut jdouble,
-	mode: jint,
-) {
-	unimplemented!("jni::ReleaseDoubleArrayElements")
 }
 
 #[unsafe(no_mangle)]
