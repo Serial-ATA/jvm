@@ -1,3 +1,4 @@
+pub mod AssertionStatusDirectives;
 pub mod Class;
 pub mod ClassFrameInfo;
 pub mod ClassLoader;

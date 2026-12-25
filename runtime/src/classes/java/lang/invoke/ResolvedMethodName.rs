@@ -1,6 +1,7 @@
+use crate::classes::AsClassInstanceRef;
 use crate::globals;
 use crate::objects::instance::Instance;
-use crate::objects::instance::class::{ClassInstance, ClassInstanceRef};
+use crate::objects::instance::class::ClassInstance;
 use crate::objects::instance::mirror::MirrorInstanceRef;
 use crate::objects::method::Method;
 use crate::objects::reference::Reference;
@@ -18,21 +19,23 @@ pub fn new(method: &'static Method) -> Reference {
 	Reference::class(instance)
 }
 
-pub fn vmholder(instance: ClassInstanceRef) -> Reference {
+pub fn vmholder<I: AsClassInstanceRef>(instance: I) -> Reference {
 	instance
+		.as_class_instance_ref()
 		.get_field_value0(vmholder_field_index())
 		.expect_reference()
 }
 
-pub fn set_vmholder(instance: ClassInstanceRef, value: MirrorInstanceRef) {
-	instance.put_field_value0(
+pub fn set_vmholder<I: AsClassInstanceRef>(instance: I, value: MirrorInstanceRef) {
+	instance.as_class_instance_ref().put_field_value0(
 		vmholder_field_index(),
 		Operand::Reference(Reference::mirror(value)),
 	)
 }
 
-pub fn vmtarget(instance: ClassInstanceRef) -> Option<&'static Method> {
+pub fn vmtarget<I: AsClassInstanceRef>(instance: I) -> Option<&'static Method> {
 	let ptr = instance
+		.as_class_instance_ref()
 		.get_field_value0(vmtarget_field_index())
 		.expect_long();
 	if ptr == 0 {
@@ -43,8 +46,8 @@ pub fn vmtarget(instance: ClassInstanceRef) -> Option<&'static Method> {
 	Some(unsafe { &*ptr })
 }
 
-pub fn set_vmtarget(instance: ClassInstanceRef, value: &'static Method) {
-	instance.put_field_value0(
+pub fn set_vmtarget<I: AsClassInstanceRef>(instance: I, value: &'static Method) {
+	instance.as_class_instance_ref().put_field_value0(
 		vmtarget_field_index(),
 		Operand::Long(std::ptr::from_ref(value) as jlong),
 	)

@@ -6,6 +6,7 @@ mod tests;
 
 use crate::classpath::{ClassPathEntry, add_boot_classpath_entry};
 use crate::heap::{INITIAL_HEAP_SIZE, MAX_HEAP_SIZE};
+use crate::native::jvm::assertions::Assertions;
 use crate::native::jvm::system::SYSTEM_PROPERTIES;
 use crate::native::jvm::vm::PREVIEW_ENABLED;
 use crate::options::error::{OptionsError, SizeTarget};
@@ -17,6 +18,7 @@ use std::mem;
 use std::str::FromStr;
 use std::sync::OnceLock;
 
+use crate::symbols::Symbol;
 use ::jni::java_vm::{AbortHookFn, ExitHookFn, VFPrintFHookFn};
 use ::jni::sys::JavaVMInitArgs;
 use common::size::ByteSize;
@@ -80,6 +82,15 @@ const MODULE_OPTION_MAPPINGS: &[(&str, &str)] = &[
 	("--upgrade-module-path", "jdk.module.upgrade.path"),
 ];
 
+const ASSERTIONS_OPTIONS: &[&str] = &["-ea", "-enableassertions", "-da", "-disableassertions"];
+
+const SYSTEM_ASSERTIONS_OPTIONS: &[&str] = &[
+	"-esa",
+	"-enablesystemassertions",
+	"-dsa",
+	"-disablesystemassertions",
+];
+
 static RAW_VM_ARGS: OnceLock<Box<[String]>> = OnceLock::new();
 
 /// The raw arguments passed the VM during initialization
@@ -104,6 +115,10 @@ impl JvmOptions {
 		let mut hooks = Hooks::default();
 		let mut verbosity = None;
 		let mut logs = LogOptionsBuilder::default();
+
+		let mut assertions = Assertions::default();
+		let mut class_assertions = Vec::new();
+		let mut package_assertions = Vec::new();
 
 		let mut raw_args = Vec::with_capacity(init.nOptions as usize);
 
@@ -179,6 +194,41 @@ impl JvmOptions {
 					let val = opt_split.next().unwrap();
 					system_props_guard.insert(String::from(module_prop), String::from(val));
 				},
+				// Assertions stuff
+				_ if ASSERTIONS_OPTIONS.contains(&key) => {
+					let enable = key.chars().nth(1) == Some('e');
+
+					let mut names = key.split(':').peekable();
+					let _ = names.next(); // Skip the option
+
+					if names.peek().is_none() {
+						assertions.user_default = enable;
+						continue;
+					}
+
+					for mut name in names {
+						let mut is_package = false;
+
+						// "..." denotes a package name
+						if let Some(package_name) = name.strip_suffix("...") {
+							name = package_name;
+							is_package = true;
+						}
+
+						// Normalize the name to the internal format
+						let sym = Symbol::intern(name.replace('.', "/"));
+
+						if is_package {
+							package_assertions.push((sym, enable));
+						} else {
+							class_assertions.push((sym, enable));
+						}
+					}
+				},
+				_ if SYSTEM_ASSERTIONS_OPTIONS.contains(&key) => {
+					let system_default = key.chars().nth(1) == Some('e');
+					assertions.system_default = system_default;
+				},
 				_ if let Some(vm_opt) = option_string.strip_prefix("-XX:") => {
 					flags::parse_vm_flag(vm_opt)?;
 				},
@@ -244,6 +294,10 @@ impl JvmOptions {
 				},
 			}
 		}
+
+		assertions.classes = class_assertions.into_boxed_slice();
+		assertions.packages = package_assertions.into_boxed_slice();
+		assertions.apply();
 
 		RAW_VM_ARGS
 			.set(raw_args.into_boxed_slice())

@@ -56,12 +56,7 @@ pub fn resolve_target(
 	let result = result.extract_class();
 	let appendix = appendix.array_get(0)?;
 
-	let clazz = classes::java::lang::invoke::MemberName::clazz(result)?;
-	let vmindex = classes::java::lang::invoke::MemberName::vmindex(result);
-
-	let Some(method) = clazz.target_class().vtable().iter().nth(vmindex as usize) else {
-		throw!(@DEFER LinkageError, "MethodHandleNatives produced an invalid MemberName");
-	};
+	let method = classes::java::lang::invoke::MemberName::target_method(result)?;
 
 	Throws::Ok((method, appendix))
 }

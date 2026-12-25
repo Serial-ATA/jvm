@@ -1,6 +1,6 @@
 mod agents;
 mod arrays;
-mod assertions;
+pub mod assertions;
 mod cds;
 mod constant_pool;
 pub mod exceptions;

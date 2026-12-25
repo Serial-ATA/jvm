@@ -180,6 +180,7 @@ fn load_global_classes() -> Throws<()> {
 
 	load!(
 		jdk_internal_misc_UnsafeConstants,
+		java_lang_AssertionStatusDirectives,
 		java_lang_System,
 		java_lang_Thread,
 		java_lang_Thread_FieldHolder,
@@ -274,6 +275,11 @@ fn init_field_offsets() {
 	// java.lang.Thread
 	unsafe {
 		classes::java::lang::Thread::init_offsets();
+	}
+
+	// java.lang.AssertionStatusDirectives
+	unsafe {
+		classes::java::lang::AssertionStatusDirectives::init_offsets();
 	}
 
 	// StackWalker stuff

@@ -6,8 +6,10 @@ use crate::native::java::lang::invoke::MethodHandleNatives;
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::native::jvm::strings::StringInterner;
+use crate::objects::boxing::Boxable;
 use crate::objects::class::ClassPtr;
 use crate::objects::field::Field;
+use crate::objects::instance::array::{Array, ObjectArrayInstance};
 use crate::objects::instance::class::{ClassInstance, ClassInstanceRef};
 use crate::objects::instance::mirror::MirrorInstanceRef;
 use crate::objects::instance::object::Object;
@@ -284,13 +286,19 @@ pub fn resolve_member_name(
 
 			classes::java::lang::invoke::MemberName::set_method(member_name, resolved_method_name);
 
-			let vmindex = method
-				.class()
-				.vtable()
-				.iter()
-				.position(|m| m == method)
-				.expect("method must exist in vtable");
-			classes::java::lang::invoke::MemberName::set_vmindex(member_name, vmindex as jlong);
+			let vmindex = if ref_kind == ReferenceKind::InvokeVirtual
+				|| ref_kind == ReferenceKind::InvokeInterface
+			{
+				method
+					.class()
+					.vtable()
+					.iter()
+					.position(|m| m == method)
+					.expect("method must exist in vtable") as jlong
+			} else {
+				classes::java::lang::invoke::MemberName::NON_VIRTUAL_METHOD
+			};
+			classes::java::lang::invoke::MemberName::set_vmindex(member_name, vmindex);
 
 			classes::java::lang::invoke::MemberName::set_clazz(
 				member_name,
@@ -435,6 +443,11 @@ extern "C" fn resolve(
 
 	let class_instance = self_.extract_class();
 
+	if !classes::java::lang::invoke::MemberName::method(class_instance).is_null() {
+		// Already resolved, nothing to do
+		return thread.jni_refs().allocate_wrapped(self_);
+	}
+
 	let flags = classes::java::lang::invoke::MemberName::flags(class_instance);
 	let Some(reference_kind) = ReferenceKind::from_u8((flags >> MN_REFERENCE_KIND_SHIFT) as u8)
 	else {
@@ -551,11 +564,51 @@ extern "C" fn staticFieldBase(
 
 #[jni_call]
 extern "C" fn getMemberVMInfo(
-	_env: JniEnv,
+	env: JniEnv,
 	_class: JClass,
-	_self_: JObject, // java.lang.invoke.MemberName
+	self_: JObject, // java.lang.invoke.MemberName
 ) -> JObject /* java.lang.Object */ {
-	unimplemented!("java.lang.invoke.MethodHandleNatives#getMemberVMInfo");
+	let thread = unsafe { env.thread() };
+
+	let Some(self_) = (unsafe { self_.to_reference() }) else {
+		return JObject::null();
+	};
+	let self_ = self_.extract_class();
+
+	let vminfo = handle_exception!(
+		JObject::null(),
+		thread,
+		ObjectArrayInstance::new(2, globals::classes::java_lang_Object())
+	);
+
+	let vm_index = classes::java::lang::invoke::MemberName::vmindex(self_);
+	let vm_index_box = handle_exception!(JObject::null(), thread, vm_index.into_box(thread));
+
+	// SAFETY: Guaranteed to be within bounds
+	unsafe {
+		vminfo.store_unchecked(0, vm_index_box);
+	}
+
+	let vm_target;
+	if classes::java::lang::invoke::MemberName::flags(self_) & MN_IS_FIELD != 0 {
+		vm_target = handle_exception!(
+			JObject::null(),
+			thread,
+			classes::java::lang::invoke::MemberName::clazz(self_).map(Reference::mirror)
+		);
+	} else {
+		classes::java::lang::invoke::MemberName::target_method(self_)
+			.expect("method should be present");
+		vm_target = Reference::class(self_);
+	}
+
+	// SAFETY: Guaranteed to be within bounds
+	unsafe {
+		vminfo.store_unchecked(1, vm_target);
+	}
+	thread
+		.jni_refs()
+		.allocate_wrapped(Reference::object_array(vminfo))
 }
 
 // -- CallSite support --
@@ -612,7 +665,7 @@ extern "C" fn getNamedCon(
 	_which: jint,
 	_name: JObjectArray, // java.lang.Object[]
 ) -> jint {
-	unimplemented!("java.lang.invoke.MethodHandleNatives#getNamedCon");
+	0 // TODO: Implement this eventually. This is a safe return value, but this is probably a good assertion to enable
 }
 
 #[jni_call]

@@ -1,7 +1,7 @@
+use crate::classes::AsClassInstanceRef;
 use crate::classes::java::lang::invoke::MethodHandleNatives;
 use crate::objects::class::ClassPtr;
 use crate::objects::instance::Instance;
-use crate::objects::instance::class::ClassInstanceRef;
 use crate::objects::instance::mirror::{MirrorInstance, MirrorInstanceRef};
 use crate::objects::method::Method;
 use crate::objects::reference::Reference;
@@ -12,9 +12,15 @@ use classfile::FieldType;
 use instructions::Operand;
 use jni::sys::{jint, jlong};
 
+/// Used for `java.lang.MemberName#vmindex` when the target method doesn't require any additional resolution (e.g., a constructor)
+///
+/// As for the value, it's negative since that's what the assertion in `java.lang.MemberName#vminfoIsConsistent()` expects
+pub const NON_VIRTUAL_METHOD: jlong = -1;
+
 /// `java.lang.invoke.MemberName#clazz` field
-pub fn clazz(instance: ClassInstanceRef) -> Throws<MirrorInstanceRef> {
+pub fn clazz<I: AsClassInstanceRef>(instance: I) -> Throws<MirrorInstanceRef> {
 	let clazz = instance
+		.as_class_instance_ref()
 		.get_field_value0(clazz_field_index())
 		.expect_reference();
 
@@ -25,24 +31,30 @@ pub fn clazz(instance: ClassInstanceRef) -> Throws<MirrorInstanceRef> {
 	Throws::Ok(clazz.extract_mirror())
 }
 
-pub fn set_clazz(instance: ClassInstanceRef, value: Reference) {
-	instance.put_field_value0(clazz_field_index(), Operand::Reference(value))
+pub fn set_clazz<I: AsClassInstanceRef>(instance: I, value: Reference) {
+	instance
+		.as_class_instance_ref()
+		.put_field_value0(clazz_field_index(), Operand::Reference(value))
 }
 
 /// `java.lang.invoke.MemberName#name` field
-pub fn name(instance: ClassInstanceRef) -> Reference {
+pub fn name<I: AsClassInstanceRef>(instance: I) -> Reference {
 	instance
+		.as_class_instance_ref()
 		.get_field_value0(name_field_index())
 		.expect_reference()
 }
 
-pub fn set_name(instance: ClassInstanceRef, value: Reference) {
-	instance.put_field_value0(name_field_index(), Operand::Reference(value))
+pub fn set_name<I: AsClassInstanceRef>(instance: I, value: Reference) {
+	instance
+		.as_class_instance_ref()
+		.put_field_value0(name_field_index(), Operand::Reference(value))
 }
 
 /// `java.lang.invoke.MemberName#type` field
-pub fn type_(instance: ClassInstanceRef) -> Reference {
+pub fn type_<I: AsClassInstanceRef>(instance: I) -> Reference {
 	instance
+		.as_class_instance_ref()
 		.get_field_value0(type_field_index())
 		.expect_reference()
 }
@@ -51,7 +63,12 @@ pub fn type_(instance: ClassInstanceRef) -> Reference {
 ///
 /// For methods, this returns a `java.lang.invoke.MethodType` instance.
 /// For fields, this returns a `java.lang.Class` instance.
-pub fn resolved_type(instance: ClassInstanceRef, invoking_class: ClassPtr) -> Throws<Reference> {
+pub fn resolved_type<I: AsClassInstanceRef>(
+	instance: I,
+	invoking_class: ClassPtr,
+) -> Throws<Reference> {
+	let instance = instance.as_class_instance_ref();
+
 	let ty = instance
 		.get_field_value0(type_field_index())
 		.expect_reference();
@@ -77,28 +94,38 @@ pub fn resolved_type(instance: ClassInstanceRef, invoking_class: ClassPtr) -> Th
 	throw!(@DEFER InternalError, "invalid MemberName type")
 }
 
-pub fn set_type(instance: ClassInstanceRef, value: Reference) {
-	instance.put_field_value0(type_field_index(), Operand::Reference(value));
+pub fn set_type<I: AsClassInstanceRef>(instance: I, value: Reference) {
+	instance
+		.as_class_instance_ref()
+		.put_field_value0(type_field_index(), Operand::Reference(value));
 }
 
 /// `java.lang.invoke.MemberName#flags` field
-pub fn flags(instance: ClassInstanceRef) -> jint {
-	instance.get_field_value0(flags_field_index()).expect_int()
+pub fn flags<I: AsClassInstanceRef>(instance: I) -> jint {
+	instance
+		.as_class_instance_ref()
+		.get_field_value0(flags_field_index())
+		.expect_int()
 }
 
-pub fn set_flags(instance: ClassInstanceRef, value: jint) {
-	instance.put_field_value0(flags_field_index(), Operand::Int(value));
+pub fn set_flags<I: AsClassInstanceRef>(instance: I, value: jint) {
+	instance
+		.as_class_instance_ref()
+		.put_field_value0(flags_field_index(), Operand::Int(value));
 }
 
 /// `java.lang.invoke.MemberName#method` field
-pub fn method(instance: ClassInstanceRef) -> Reference {
+pub fn method<I: AsClassInstanceRef>(instance: I) -> Reference {
 	instance
+		.as_class_instance_ref()
 		.get_field_value0(method_field_index())
 		.expect_reference()
 }
 
-pub fn set_method(instance: ClassInstanceRef, value: Reference) {
-	instance.put_field_value0(method_field_index(), Operand::Reference(value));
+pub fn set_method<I: AsClassInstanceRef>(instance: I, value: Reference) {
+	instance
+		.as_class_instance_ref()
+		.put_field_value0(method_field_index(), Operand::Reference(value));
 }
 
 /// Injected `java.lang.invoke.MemberName#vmindex` field
@@ -108,23 +135,52 @@ pub fn set_method(instance: ClassInstanceRef, value: Reference) {
 /// [`VTable`]: crate::objects::class::vtable::VTable
 /// [`Field`]: crate::objects::field::Field
 /// [**byte offset**]: crate::objects::field::Field::offset
-pub fn vmindex(instance: ClassInstanceRef) -> jlong {
+pub fn vmindex<I: AsClassInstanceRef>(instance: I) -> jlong {
 	instance
+		.as_class_instance_ref()
 		.get_field_value0(vmindex_field_index())
 		.expect_long()
 }
 
-pub fn set_vmindex(instance: ClassInstanceRef, value: jlong) {
-	instance.put_field_value0(vmindex_field_index(), Operand::Long(value));
+pub fn set_vmindex<I: AsClassInstanceRef>(instance: I, value: jlong) {
+	instance
+		.as_class_instance_ref()
+		.put_field_value0(vmindex_field_index(), Operand::Long(value));
 }
 
-pub fn target_method(instance: ClassInstanceRef) -> Throws<&'static Method> {
+/// Attempt to get the target method of the `MemberName`
+///
+/// # Panics
+///
+/// Panics if called on a field `MemberName`
+pub fn target_method<I: AsClassInstanceRef>(instance: I) -> Throws<&'static Method> {
+	let flags = flags(instance);
+	assert!(
+		flags & MethodHandleNatives::MN_IS_METHOD != 0
+			|| flags & MethodHandleNatives::MN_IS_CONSTRUCTOR != 0,
+		"should only be called on methods"
+	);
+
+	let instance = instance.as_class_instance_ref();
 	let vmindex = vmindex(instance);
 
-	let defining_class_mirror = clazz(instance)?;
-	let defining_class = defining_class_mirror.target_class();
+	if vmindex == NON_VIRTUAL_METHOD {
+		let method_name = method(instance);
+		let Some(target) = super::ResolvedMethodName::vmtarget(method_name) else {
+			throw!(@DEFER InternalError, "invalid MethodName");
+		};
 
-	Throws::Ok(&defining_class.vtable()[vmindex as usize])
+		Throws::Ok(target)
+	} else {
+		let defining_class_mirror = clazz(instance)?;
+		let defining_class = defining_class_mirror.target_class();
+
+		let Some(method) = defining_class.vtable().iter().nth(vmindex as usize) else {
+			throw!(@DEFER LinkageError, "invalid MemberName, method not found");
+		};
+
+		Throws::Ok(method)
+	}
 }
 
 crate::classes::field_module! {
