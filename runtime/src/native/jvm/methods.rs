@@ -7,6 +7,7 @@ use crate::objects::class::ClassPtr;
 use crate::objects::instance::array::{Array, ObjectArrayInstance, ObjectArrayInstanceRef};
 use crate::objects::instance::class::ClassInstance;
 use crate::objects::instance::mirror::MirrorInstanceRef;
+use crate::objects::instance::object::Object;
 use crate::objects::method::Method;
 use crate::objects::reference::Reference;
 use crate::symbols::sym;
@@ -24,7 +25,7 @@ use native_macros::jni_call;
 fn do_invoke(
 	env: JniEnv,
 	target_class: ClassPtr,
-	target_method: &'static Method,
+	mut target_method: &'static Method,
 	parameter_types: ObjectArrayInstanceRef,
 	args: Option<ObjectArrayInstanceRef>,
 	receiver: Reference,
@@ -33,6 +34,18 @@ fn do_invoke(
 
 	// Ensure the class is initialized
 	handle_exception!(JObject::null(), thread, target_class.initialize(thread));
+
+	if !target_method.is_static() {
+		if receiver.is_null() {
+			throw_with_ret!(JObject::null(), thread, NullPointerException);
+		}
+
+		// Private methods and <init> can skip resolution
+		if !target_method.is_private() && target_method.name != sym!(object_initializer_name) {
+			let receiver_class = receiver.class();
+			target_method = receiver_class.select_method(target_method);
+		}
+	}
 
 	// method parameters == parameterTypes.len() == args.len()
 	let expected_arg_count = target_method.descriptor.parameters.len();
