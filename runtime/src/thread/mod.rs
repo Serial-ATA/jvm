@@ -752,7 +752,10 @@ impl JavaThread {
 			.expect("exit method should exist");
 		let _result = java_call!(&self, exit_method, Operand::Reference(obj));
 
-		pool::ThreadPool::terminate(self);
+		obj.synchronized(self, |obj| {
+			pool::ThreadPool::terminate(self);
+			let _ = obj.notify_all(self);
+		});
 	}
 }
 

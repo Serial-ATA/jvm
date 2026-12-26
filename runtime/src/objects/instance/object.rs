@@ -57,6 +57,20 @@ pub trait Object: Copy + Sized {
 		MonitorMap::find_or_add(self, thread).exit(thread);
 	}
 
+	/// Run the function `f`, synchronized on the object's monitor
+	///
+	/// This is just a convenience for the [`Object::monitor_enter()`] -> `f` -> [`Object::monitor_exit()`] pattern
+	fn synchronized<F, T>(&self, thread: &'static JavaThread, f: F) -> T
+	where
+		F: FnOnce(&Self) -> T,
+	{
+		self.monitor_enter(thread);
+		let ret = f(self);
+		self.monitor_exit(thread);
+
+		ret
+	}
+
 	fn notify(&self, thread: &'static JavaThread) -> Throws<()> {
 		MonitorMap::find_or_add(self, thread).notify(thread)
 	}
