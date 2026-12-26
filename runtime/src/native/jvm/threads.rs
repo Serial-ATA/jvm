@@ -8,6 +8,7 @@ use crate::thread::{JavaThread, JavaThreadBuilder};
 
 use std::cmp;
 use std::sync::atomic::AtomicUsize;
+use std::time::Duration;
 
 use ::jni::env::JniEnv;
 use ::jni::objects::{JClass, JObject, JObjectArray, JString};
@@ -65,8 +66,20 @@ pub extern "C" fn JVM_Yield(_env: JniEnv, _class: JClass) {
 }
 
 #[jni_call]
-pub extern "C" fn JVM_SleepNanos(_env: JniEnv, _class: JClass, _nanos: jlong) {
-	todo!()
+pub extern "C" fn JVM_SleepNanos(env: JniEnv, class: JClass, nanos: jlong) {
+	let thread = unsafe { env.thread() };
+
+	match nanos {
+		_ if nanos < 0 => {
+			throw!(
+				thread,
+				IllegalArgumentException,
+				"nanosecond timeout value out of range"
+			);
+		},
+		0 => JVM_Yield(env, class),
+		_ => std::thread::sleep(Duration::from_nanos(nanos as u64)),
+	}
 }
 
 #[jni_call]
