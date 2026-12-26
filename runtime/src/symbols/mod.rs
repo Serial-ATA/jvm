@@ -268,6 +268,7 @@ vm_symbols::define_symbols! {
 
 	java_lang_VirtualMachineError: "java/lang/VirtualMachineError",
 
+	java_lang_ClassCircularityError: "java/lang/ClassCircularityError",
 	java_lang_ClassFormatError: "java/lang/ClassFormatError",
 	java_lang_UnsupportedClassVersionError: "java/lang/UnsupportedClassVersionError",
 	java_lang_NoClassDefFoundError: "java/lang/NoClassDefFoundError",

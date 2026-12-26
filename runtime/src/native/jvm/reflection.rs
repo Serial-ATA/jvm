@@ -1,4 +1,4 @@
-use crate::classpath::loader::{ClassLoader, ClassLoaderSet};
+use crate::classpath::loader::{ClassLoader, ClassLoaderSet, LoadSlot};
 use crate::native::RawSymbolExt;
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
@@ -40,6 +40,32 @@ pub(super) fn ensure_class_mirror(this: Reference) -> Throws<Option<MirrorInstan
 	}
 
 	Throws::Ok(Some(mirror))
+}
+
+fn derive_class(
+	loader: &'static ClassLoader,
+	name: Symbol,
+	protection_domain: Reference,
+	buf: Option<&[u8]>,
+	is_hidden: bool,
+) -> Throws<ClassPtr> {
+	let guard = match loader.begin_loading(name)? {
+		LoadSlot::Loaded(class) => {
+			// TODO: technically not always true since `-XX:+AllowParallelDefineClass` exists. maybe support it?
+
+			// `defineClass` isn't the same as `loadClass` w.r.t. parallel loading of the same name.
+			// `loadClass` would simply return `class` to the losing threads, but `defineClass` will
+			// *always* throw a `LinkageError`, even for `parallelCapable` loaders
+			return Throws::Exception(loader.duplicate_definition_error(class));
+		},
+		LoadSlot::Loading(guard) => guard,
+	};
+
+	let class = loader.derive_class(guard, name, buf, is_hidden)?;
+
+	classes::java::lang::Class::set_protectionDomain(class.mirror(), protection_domain);
+
+	Throws::Ok(class)
 }
 
 #[jni_call]
@@ -185,7 +211,7 @@ pub extern "C" fn JVM_LookupDefineClass(
 	name: *const c_char,
 	buf: *const jbyte,
 	len: jsize,
-	_protection_domain: JObject,
+	protection_domain: JObject,
 	initialize: jboolean,
 	flags: c_int,
 	class_data: JObject,
@@ -277,8 +303,9 @@ pub extern "C" fn JVM_LookupDefineClass(
 	}
 
 	let name = unsafe { Symbol::intern_mutf_c_str(name) };
+	let pd = unsafe { protection_domain.to_reference_maybe_null() };
 
-	let class = match lookup.loader().derive_class(name, Some(buf), is_hidden) {
+	let class = match derive_class(lookup.loader(), name, pd, Some(buf), is_hidden) {
 		Throws::Ok(class) => class,
 		Throws::Exception(e) => {
 			e.throw(thread);
@@ -350,16 +377,15 @@ pub extern "C" fn JVM_DefineClassWithSource(
 	let is_hidden = false;
 
 	let loader = ClassLoaderSet::find_or_add(loader, is_hidden);
-	let class = match loader.derive_class(name_sym, Some(buf), is_hidden) {
+	let pd = unsafe { protection_domain.to_reference_maybe_null() };
+
+	let class = match derive_class(loader, name_sym, pd, Some(buf), is_hidden) {
 		Throws::Ok(class) => class,
 		Throws::Exception(e) => {
 			e.throw(thread);
 			return JClass::null();
 		},
 	};
-
-	let pd = unsafe { protection_domain.to_reference_maybe_null() };
-	classes::java::lang::Class::set_protectionDomain(class.mirror(), pd);
 
 	thread.jni_refs().allocate_wrapped(class)
 }

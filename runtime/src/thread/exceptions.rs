@@ -118,6 +118,8 @@ impl<A, V: FromIterator<A>> FromIterator<Throws<A>> for Throws<V> {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ExceptionKind {
+	/// java.lang.ClassCircularityError
+	ClassCircularityError,
 	/// java.lang.ClassFormatError
 	ClassFormatError,
 	/// java.lang.UnsupportedClassVersionError
@@ -197,6 +199,7 @@ pub enum ExceptionKind {
 impl ExceptionKind {
 	fn class_name(self) -> Symbol {
 		match self {
+			ExceptionKind::ClassCircularityError => sym!(java_lang_ClassCircularityError),
 			ExceptionKind::ClassFormatError => sym!(java_lang_ClassFormatError),
 			ExceptionKind::UnsupportedClassVersionError => {
 				sym!(java_lang_UnsupportedClassVersionError)
