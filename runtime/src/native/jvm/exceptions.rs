@@ -2,13 +2,12 @@ use crate::classpath::loader::ClassLoader;
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::native::jvm::strings::StringInterner;
-use crate::objects::class::ClassPtr;
 use crate::objects::constant_pool::cp_types;
 use crate::objects::instance::array::{Array, PrimitiveArrayInstance};
 use crate::objects::instance::class::ClassInstanceRef;
 use crate::objects::method::Method;
 use crate::objects::reference::Reference;
-use crate::symbols::{Symbol, sym};
+use crate::symbols::sym;
 use crate::thread::exceptions::throw;
 use crate::thread::frame::stack::VisibleStackFrame;
 use crate::{classes, globals};
@@ -219,28 +218,14 @@ pub extern "C" fn JVM_GetExtendedNPEMessage(env: JniEnv, throwable: JThrowable) 
 					.expect("method should be resolved at this point");
 
 				Some(format!(
-					"Cannot invoke \"{}.{}({})\"",
-					pretty_class_name(methodref.method.class()),
-					methodref.method.name,
-					methodref.method.external_signature(true)
+					"Cannot invoke \"{}\"",
+					methodref.method.external_name()
 				))
 			},
 
 			// Nothing to do for other instructions
 			_ => None,
 		}
-	}
-
-	fn pretty_class_name(class: ClassPtr) -> Symbol {
-		if class.name() == sym!(java_lang_Object) {
-			return sym!(Object);
-		}
-
-		if class.name() == sym!(java_lang_String) {
-			return sym!(String);
-		}
-
-		class.external_name()
 	}
 
 	let thread = unsafe { env.thread() };
@@ -408,13 +393,13 @@ fn fill_in_stack_trace(stacktrace_element: ClassInstanceRef, method: &Method, pc
 	// TODO: classLoaderName
 	// TODO: moduleName
 	// TODO: moduleVersion
-	let declaring_class = StringInterner::intern(method.class().name());
+	let declaring_class = StringInterner::intern(method.class().external_name());
 	classes::java::lang::StackTraceElement::set_declaringClass(
 		stacktrace_element,
 		Reference::class(declaring_class),
 	);
 
-	let method_name = StringInterner::intern(method.name);
+	let method_name = StringInterner::intern(method.external_name());
 	classes::java::lang::StackTraceElement::set_methodName(
 		stacktrace_element,
 		Reference::class(method_name),
