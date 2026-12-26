@@ -26,6 +26,8 @@ pub enum OptionsError {
 	Logging(LogParseError),
 	/// Failed to a parse a `<size>[unit]` string (e.g., `64m` in `-Xms64m`)
 	InvalidSize(SizeTarget, String),
+	/// An unknown value was added to the option
+	UnrecognizedValue(&'static str, String),
 	MissingSetting(String),
 	InvalidVmOption(String),
 	UnknownVmOption(String),
@@ -38,6 +40,9 @@ impl Display for OptionsError {
 			Self::BadCstr(err) => write!(f, "Encountered a bad C string: {err}"),
 			Self::Logging(err) => err.fmt(f),
 			Self::InvalidSize(target, opt) => write!(f, "Invalid {target}: {opt}"),
+			Self::UnrecognizedValue(opt, value) => {
+				write!(f, "Value specified to {opt} not recognized: '{value}'")
+			},
 			Self::MissingSetting(opt) => write!(f, "Missing +/- setting for VM option '{opt}'"),
 			Self::InvalidVmOption(opt) => write!(f, "Improperly specified VM option '{opt}'"),
 			Self::UnknownVmOption(opt) => write!(f, "Unrecognized VM option '{opt}'"),

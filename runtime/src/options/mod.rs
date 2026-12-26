@@ -179,6 +179,25 @@ impl JvmOptions {
 				"--enable-preview" => {
 					let _ = PREVIEW_ENABLED.set(true);
 				},
+				_ if let Some(target) = key.strip_prefix("--enable-final-field-mutation=") => {
+					system_props_guard.insert(
+						String::from("jdk.module.enable.final.field.mutation"),
+						target.to_string(),
+					);
+				},
+				_ if let Some(behavior) = key.strip_prefix("--illegal-final-field-mutation=") => {
+					if !["allow", "warn", "debug", "deny"].contains(&behavior) {
+						return Err(OptionsError::UnrecognizedValue(
+							"--illegal-final-field-mutation",
+							behavior.to_string(),
+						));
+					}
+
+					system_props_guard.insert(
+						String::from("jdk.module.illegal.final.field.mutation"),
+						behavior.to_string(),
+					);
+				},
 				_ if let Some(system_prop) = key.strip_prefix("-D") => {
 					let val = opt_split.next().unwrap();
 
