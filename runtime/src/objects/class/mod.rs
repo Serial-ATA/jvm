@@ -21,10 +21,11 @@ use crate::thread::JavaThread;
 use crate::thread::exceptions::{Throws, throw};
 use vtable::VTable;
 
-use std::cell::{Cell, UnsafeCell};
+use std::cell::UnsafeCell;
 use std::fmt::{Debug, Formatter};
 use std::mem::MaybeUninit;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use byte_slice_cast::AsSliceOf;
 use classfile::accessflags::ClassAccessFlags;
@@ -76,7 +77,7 @@ pub struct Class {
 	init_lock: Rc<InitializationLock>,
 
 	// Used for fast path, initialization checks are needed for multiple instructions
-	is_initialized: Cell<bool>,
+	initialized: AtomicBool,
 }
 
 // SAFETY: Any pointer writes require synchronization
@@ -923,7 +924,7 @@ impl Class {
 			bootstrap_methods,
 			class_ty: UnsafeCell::new(MaybeUninit::uninit()), // Set later
 			init_lock: Rc::new(InitializationLock::new()),
-			is_initialized: Cell::new(false),
+			initialized: AtomicBool::new(false),
 		};
 
 		let class_ptr = ClassPtr::new(class);
@@ -1047,7 +1048,7 @@ impl Class {
 			bootstrap_methods: None,
 			class_ty: UnsafeCell::new(MaybeUninit::new(ClassType::Array(array_instance))),
 			init_lock: Rc::new(InitializationLock::new()),
-			is_initialized: Cell::new(false),
+			initialized: AtomicBool::new(false),
 		};
 
 		let class_ptr = ClassPtr::new(class);
@@ -1077,12 +1078,11 @@ impl Class {
 	///
 	/// NOTE: If the class is being initialized by another thread, this will block until it is completed.
 	pub fn initialize(&self, thread: &'static JavaThread) -> Throws<()> {
-		if self.is_initialized.get() {
+		if self.initialized.load(Ordering::Acquire) {
 			return Throws::Ok(());
 		}
 
 		self.initialization(thread)?;
-		self.is_initialized.set(true);
 
 		Throws::Ok(())
 	}

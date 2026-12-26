@@ -14,6 +14,7 @@ use crate::thread::exceptions::{Exception, ExceptionKind, Throws, throw};
 
 use std::cell::UnsafeCell;
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::sync::{Condvar, Mutex, MutexGuard};
 
 use classfile::accessflags::MethodAccessFlags;
@@ -441,7 +442,7 @@ impl Class {
 		let mut guard = init.lock();
 
 		// 2. If the Class object for C indicates that initialization is in progress for C by some other thread
-		if guard.initialization_state() == ClassInitializationState::InProgress
+		while guard.initialization_state() == ClassInitializationState::InProgress
 			&& !guard.is_initialized_by(thread)
 		{
 			// then release LC and block the current thread until informed that the in-progress initialization
@@ -574,6 +575,8 @@ impl Class {
 				//     release LC, and complete this procedure normally.
 				let guard = init.lock();
 				guard.set_initialization_state(ClassInitializationState::Init);
+				self.initialized.store(true, Ordering::Release);
+
 				init.notify_all();
 
 				info!(TARGETS: (Class, Init), "Finished initialization of class `{}`", self.name());
