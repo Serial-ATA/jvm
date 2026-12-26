@@ -20,6 +20,8 @@
 #![feature(once_lazy_lock_get_unchecked)]
 #![feature(arbitrary_self_types_pointers)]
 #![feature(random)]
+#![feature(nonpoison_rwlock)]
+#![feature(sync_nonpoison)]
 
 use std::sync::Once;
 

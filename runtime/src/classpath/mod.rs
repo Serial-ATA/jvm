@@ -2,68 +2,95 @@ pub mod jar;
 pub mod jimage;
 pub mod loader;
 
-use crate::classpath::loader::ClassLoader;
-use crate::modules::with_module_lock;
-use crate::symbols::{Symbol, sym};
-
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex, RwLock};
+use std::sync::Mutex;
+use std::sync::nonpoison::RwLock;
 
 use common::int_types::u1;
 use zip::ZipArchive;
 
-static CLASSPATH: LazyLock<RwLock<ClassPath>> = LazyLock::new(|| RwLock::new(ClassPath::default()));
-
-pub fn add_boot_classpath_entry(entry: ClassPathEntry) {
-	CLASSPATH.write().unwrap().entries.push(entry);
+#[derive(Default)]
+pub struct ClassPath {
+	entries: RwLock<Vec<ClassPathEntry>>,
 }
 
-pub fn find_boot_classpath_entry(loader: &ClassLoader, name: Symbol) -> Option<Vec<u1>> {
-	let mut name = name.as_str().replace('.', "/");
-	name.push_str(".class");
+impl std::fmt::Debug for ClassPath {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		let entries = self.entries.read();
+		let len = entries.len();
 
-	let package_name = name.rfind('/').map(|i| &name[..i])?;
-	let package =
-		with_module_lock(|guard| loader.lookup_package(guard, Symbol::intern(package_name)));
-	let module_name = package
-		.and_then(|pkg| pkg.module().name())
-		.unwrap_or(sym!(java_base));
-
-	if jimage::initialized()
-		&& let Some(resource) = jimage::lookup_vm_resource(module_name.as_str(), &name)
-	{
-		return Some(resource.into_vec());
-	}
-
-	for entry in &CLASSPATH.read().unwrap().entries {
-		let ret = entry.find(&name);
-		if ret.is_some() {
-			return ret;
+		for (index, entry) in entries.iter().enumerate() {
+			write!(f, "{entry:?}")?;
+			if index + 1 != len {
+				f.write_str(":")?;
+			}
 		}
+
+		Ok(())
+	}
+}
+
+impl ClassPath {
+	/// Append an entry to the classpath
+	pub fn add_entry(&self, entry: ClassPathEntry) {
+		if !entry.exists() {
+			return;
+		}
+
+		self.entries.write().push(entry);
 	}
 
-	None
+	/// Attempt to find an entry on the classpath by name
+	///
+	/// If the entry is found, the parsed bytes are returned.
+	pub fn find_entry(&self, name: &str) -> Option<Vec<u1>> {
+		self.entries
+			.read()
+			.iter()
+			.find_map(|entry| entry.find(name))
+	}
 }
 
 /// A zip (.zip/.jar) classpath entry
 pub enum ZipEntry {
-	Unopened(PathBuf),
+	Unopened,
 	Open(ZipArchive<File>),
 }
 
 pub enum ClassPathEntry {
 	Dir(PathBuf),
-	Zip(Mutex<ZipEntry>),
+	Zip {
+		path: PathBuf,
+		archive: Mutex<ZipEntry>,
+	},
+}
+
+impl std::fmt::Debug for ClassPathEntry {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		match self {
+			ClassPathEntry::Dir(path) | ClassPathEntry::Zip { path, .. } => write!(f, "{path:?}"),
+		}
+	}
 }
 
 impl ClassPathEntry {
 	pub fn new<P: AsRef<Path>>(path: P) -> Self {
 		let path = path.as_ref();
 		match path.extension().and_then(|ext| ext.to_str()) {
-			Some("jar" | "zip") => Self::Zip(Mutex::new(ZipEntry::Unopened(path.to_path_buf()))),
+			Some("jar" | "zip") => Self::Zip {
+				path: path.to_path_buf(),
+				archive: Mutex::new(ZipEntry::Unopened),
+			},
 			_ => Self::Dir(path.to_path_buf()),
+		}
+	}
+
+	/// Whether the entry actually exists on disk
+	fn exists(&self) -> bool {
+		match self {
+			ClassPathEntry::Dir(path) | ClassPathEntry::Zip { path, .. } => path.exists(),
 		}
 	}
 
@@ -79,9 +106,9 @@ impl ClassPathEntry {
 
 				None
 			},
-			ClassPathEntry::Zip(entry) => {
-				let mut zip_entry = entry.lock().unwrap();
-				if let ZipEntry::Unopened(path) = &*zip_entry {
+			ClassPathEntry::Zip { path, archive } => {
+				let mut zip_entry = archive.lock().unwrap();
+				if let ZipEntry::Unopened = &*zip_entry {
 					let Ok(file) = File::open(path) else {
 						return None;
 					};
@@ -104,9 +131,4 @@ impl ClassPathEntry {
 			},
 		}
 	}
-}
-
-#[derive(Default)]
-struct ClassPath {
-	entries: Vec<ClassPathEntry>,
 }

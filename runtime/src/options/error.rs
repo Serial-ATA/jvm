@@ -31,6 +31,8 @@ pub enum OptionsError {
 	MissingSetting(String),
 	InvalidVmOption(String),
 	UnknownVmOption(String),
+	/// Any other one-off messages
+	Generic(String),
 }
 
 impl Display for OptionsError {
@@ -46,6 +48,7 @@ impl Display for OptionsError {
 			Self::MissingSetting(opt) => write!(f, "Missing +/- setting for VM option '{opt}'"),
 			Self::InvalidVmOption(opt) => write!(f, "Improperly specified VM option '{opt}'"),
 			Self::UnknownVmOption(opt) => write!(f, "Unrecognized VM option '{opt}'"),
+			Self::Generic(msg) => write!(f, "{msg}"),
 		}
 	}
 }

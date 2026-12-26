@@ -1,10 +1,12 @@
 mod set;
 pub use set::*;
 
-use crate::modules::{Module, ModuleLockGuard, ModuleSet, Package};
+use crate::classpath::{ClassPath, ClassPathEntry};
+use crate::modules::{Module, ModuleLockGuard, ModuleSet, Package, with_module_lock};
 use crate::native::jvm::strings::StringInterner;
 use crate::objects::class::{Class, ClassPtr};
 use crate::objects::reference::Reference;
+use crate::options::ModulePatches;
 use crate::symbols::{Symbol, sym};
 use crate::thread::JavaThread;
 use crate::thread::exceptions::{Throws, throw};
@@ -29,6 +31,30 @@ const SUPPORTED_MAJOR_UPPER_BOUND: u1 = 72;
 const SUPPORTED_MAJOR_VERSION_RANGE: RangeInclusive<u1> =
 	SUPPORTED_MAJOR_LOWER_BOUND..=SUPPORTED_MAJOR_UPPER_BOUND;
 
+struct ClassLoaderFields {
+	classes: Mutex<HashMap<Symbol, ClassPtr>>,
+
+	// TODO: Is there a better way to do this?
+	// **BOOTSTRAP ONLY FIELDS**
+	/// Keep the java.base module separate from the other modules for bootstrapping. This field is only
+	/// valid for the bootstrap loader.
+	java_base: SyncUnsafeCell<Option<&'static Module>>,
+	/// The boot classpath. This field is only valid for the bootstrap loader.
+	boot_class_path: ClassPath,
+
+	// Indicates whether it is safe to create mirrors. This field is only valid for the bootstrap
+	// loader, and is only false *very* early in the initialization process, before `ClassLoader::fixup_mirrors()`
+	// is called.
+	mirrors_available: SyncUnsafeCell<bool>,
+
+	/// Patched module entries from `--patch-module`
+	module_patches: ModulePatches,
+
+	// Access to these fields is manually synchronized with the global module mutex
+	modules: ModuleSet,
+	packages: SyncUnsafeCell<HashMap<Symbol, Package>>,
+}
+
 /// The type of a class loader
 ///
 /// A "normal" class loader is a class loader that can actually be used in the traditional sense. Meaning
@@ -40,23 +66,7 @@ const SUPPORTED_MAJOR_VERSION_RANGE: RangeInclusive<u1> =
 /// ability to be unloaded *before* the loader, which is not possible with a normal class loader.
 #[allow(clippy::large_enum_variant)]
 enum ClassLoaderType {
-	Normal {
-		classes: Mutex<HashMap<Symbol, ClassPtr>>,
-
-		// TODO: Is there a better way to do this?
-		// Keep the java.base module separate from the other modules for bootstrapping. This field is only
-		// valid for the bootstrap loader.
-		java_base: SyncUnsafeCell<Option<&'static Module>>,
-
-		// Indicates whether it is safe to create mirrors. This field is only valid for the bootstrap
-		// loader, and is only false *very* early in the initialization process, before `ClassLoader::fixup_mirrors()`
-		// is called.
-		mirrors_available: SyncUnsafeCell<bool>,
-
-		// Access to these fields is manually synchronized with the global module mutex
-		modules: ModuleSet,
-		packages: SyncUnsafeCell<HashMap<Symbol, Package>>,
-	},
+	Normal(ClassLoaderFields),
 	Hidden,
 }
 
@@ -103,16 +113,18 @@ impl ClassLoader {
 			name,
 			name_and_id,
 
-			inner: ClassLoaderType::Normal {
+			inner: ClassLoaderType::Normal(ClassLoaderFields {
 				classes: Mutex::new(HashMap::new()),
 
 				// Never initialized for non-bootstrap loaders
 				java_base: SyncUnsafeCell::new(None),
+				boot_class_path: ClassPath::default(),
 
 				mirrors_available: SyncUnsafeCell::new(true),
+				module_patches: ModulePatches::default(),
 				modules: ModuleSet::new(),
 				packages: SyncUnsafeCell::new(HashMap::new()),
-			},
+			}),
 
 			#[cfg(feature = "test-utils")]
 			sealed: AtomicBool::new(false),
@@ -162,7 +174,7 @@ impl ClassLoader {
 // Module locked methods
 impl ClassLoader {
 	pub fn insert_package_if_absent(&self, _guard: &ModuleLockGuard, package: Package) {
-		let ClassLoaderType::Normal { packages, .. } = &self.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { packages, .. }) = &self.inner else {
 			unreachable!("should never be called on hidden classloaders")
 		};
 
@@ -171,7 +183,7 @@ impl ClassLoader {
 	}
 
 	pub fn lookup_package(&self, _guard: &ModuleLockGuard, name: Symbol) -> Option<&Package> {
-		let ClassLoaderType::Normal { packages, .. } = &self.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { packages, .. }) = &self.inner else {
 			unreachable!("should never be called on hidden classloaders")
 		};
 
@@ -180,7 +192,7 @@ impl ClassLoader {
 	}
 
 	pub fn insert_module(&self, _guard: &ModuleLockGuard, module: Module) -> &'static Module {
-		let ClassLoaderType::Normal { modules, .. } = &self.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { modules, .. }) = &self.inner else {
 			unreachable!("should never be called on hidden classloaders")
 		};
 
@@ -193,7 +205,7 @@ impl ClassLoader {
 	}
 
 	pub fn lookup_module(&self, _guard: &ModuleLockGuard, name: Symbol) -> Option<&'static Module> {
-		let ClassLoaderType::Normal { modules, .. } = &self.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { modules, .. }) = &self.inner else {
 			unreachable!("should never be called on hidden classloaders")
 		};
 
@@ -213,14 +225,16 @@ impl ClassLoader {
 				name: Some(name_sym),
 				name_and_id: name_sym,
 
-				inner: ClassLoaderType::Normal {
+				inner: ClassLoaderType::Normal(ClassLoaderFields {
 					classes: Mutex::new(HashMap::new()),
 
 					java_base: SyncUnsafeCell::new(None),
+					boot_class_path: ClassPath::default(),
 					mirrors_available: SyncUnsafeCell::new(false),
+					module_patches: ModulePatches::default(),
 					modules: ModuleSet::new(),
 					packages: SyncUnsafeCell::new(HashMap::new()),
-				},
+				}),
 
 				#[cfg(feature = "test-utils")]
 				sealed: AtomicBool::new(false),
@@ -234,7 +248,7 @@ impl ClassLoader {
 
 	pub fn java_base(&self) -> &'static Module {
 		assert!(self.is_bootstrap());
-		let ClassLoaderType::Normal { java_base, .. } = &self.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { java_base, .. }) = &self.inner else {
 			unreachable!("bootloader is not a hidden classloader");
 		};
 
@@ -242,7 +256,7 @@ impl ClassLoader {
 	}
 
 	pub fn set_java_base(&self, new_java_base: Module) {
-		let ClassLoaderType::Normal { java_base, .. } = &self.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { java_base, .. }) = &self.inner else {
 			unreachable!("bootloader is not a hidden classloader");
 		};
 
@@ -255,6 +269,23 @@ impl ClassLoader {
 		unsafe { *ptr = Some(Box::leak(Box::new(new_java_base))) }
 	}
 
+	/// Add an entry to the boot classpath
+	///
+	/// # Panics
+	///
+	/// Panics if called on a non-bootstrap classloader
+	pub fn add_boot_classpath_entry(&self, entry: ClassPathEntry) {
+		assert!(self.is_bootstrap());
+		let ClassLoaderType::Normal(ClassLoaderFields {
+			boot_class_path, ..
+		}) = &self.inner
+		else {
+			unreachable!("bootloader is not a hidden classloader");
+		};
+
+		boot_class_path.add_entry(entry);
+	}
+
 	pub fn is_bootstrap(&self) -> bool {
 		self.obj.is_null()
 	}
@@ -265,7 +296,7 @@ impl ClassLoader {
 	/// only be set once.
 	pub fn set_bootloader_unnamed_module(entry: Module) {
 		let bootloader = ClassLoader::bootstrap();
-		let ClassLoaderType::Normal { modules, .. } = &bootloader.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { modules, .. }) = &bootloader.inner else {
 			unreachable!("bootloader is not a hidden classloader");
 		};
 
@@ -275,7 +306,7 @@ impl ClassLoader {
 
 impl ClassLoader {
 	pub(crate) fn lookup_class(&self, name: Symbol) -> Option<ClassPtr> {
-		let ClassLoaderType::Normal { classes, .. } = &self.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { classes, .. }) = &self.inner else {
 			unreachable!("should never be called on hidden classloaders")
 		};
 
@@ -284,7 +315,7 @@ impl ClassLoader {
 	}
 
 	pub fn unnamed_module(&self) -> &'static Module {
-		let ClassLoaderType::Normal { modules, .. } = &self.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { modules, .. }) = &self.inner else {
 			unreachable!("should never be called on hidden classloaders")
 		};
 
@@ -444,7 +475,45 @@ impl ClassLoader {
 			"search is restricted to the bootloader"
 		);
 
-		match super::find_boot_classpath_entry(self, name) {
+		let ClassLoaderType::Normal(ClassLoaderFields {
+			boot_class_path, ..
+		}) = &self.inner
+		else {
+			unreachable!("bootloader is not a hidden classloader");
+		};
+
+		let mut name = name.as_str().replace('.', "/");
+		name.push_str(".class");
+
+		let Some(package_name) = name.rfind('/').map(|i| &name[..i]) else {
+			throw!(@DEFER ClassNotFoundException, "{name}");
+		};
+
+		let package =
+			with_module_lock(|guard| self.lookup_package(guard, Symbol::intern(package_name)));
+		let module_name = package
+			.and_then(|pkg| pkg.module().name())
+			.unwrap_or(sym!(java_base));
+
+		// 1. Search patched modules
+		let mut resource = None;
+		if let Some(module) = with_module_lock(|guard| self.lookup_module(guard, module_name)) {
+			resource = module.patches().and_then(|patch| patch.find(&name));
+		}
+
+		// 2. Search the JImage
+		if resource.is_none()
+			&& crate::classpath::jimage::initialized()
+			&& let Some(bytes) =
+				crate::classpath::jimage::lookup_vm_resource(module_name.as_str(), &name)
+		{
+			resource = Some(bytes.into_vec());
+		}
+
+		match resource.or_else(|| {
+			// 3. Search the boot classpath
+			boot_class_path.find_entry(&name)
+		}) {
 			Some(bytes) => Throws::Ok(bytes),
 			None => throw!(@DEFER ClassNotFoundException, "{name}"),
 		}
@@ -685,7 +754,7 @@ impl ClassLoader {
 	}
 
 	fn add_class(&self, class: ClassPtr) -> Throws<()> {
-		let ClassLoaderType::Normal { classes, .. } = &self.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { classes, .. }) = &self.inner else {
 			unreachable!("should never be called on hidden classloaders")
 		};
 
@@ -720,11 +789,11 @@ impl ClassLoader {
 	/// Recreate mirrors for all loaded classes
 	pub fn fixup_mirrors() -> Throws<()> {
 		let bootstrap_loader = ClassLoader::bootstrap();
-		let ClassLoaderType::Normal {
+		let ClassLoaderType::Normal(ClassLoaderFields {
 			classes,
 			mirrors_available,
 			..
-		} = &bootstrap_loader.inner
+		}) = &bootstrap_loader.inner
 		else {
 			unreachable!("should never be called on hidden classloaders")
 		};
@@ -751,7 +820,8 @@ impl ClassLoader {
 	/// Sets all currently loaded classes to be members of `java.base`
 	pub fn fixup_modules(obj: Reference) {
 		let bootstrap_loader = ClassLoader::bootstrap();
-		let ClassLoaderType::Normal { classes, .. } = &bootstrap_loader.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { classes, .. }) = &bootstrap_loader.inner
+		else {
 			unreachable!("should never be called on hidden classloaders")
 		};
 

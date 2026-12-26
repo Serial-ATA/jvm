@@ -4,6 +4,7 @@ use crate::classpath::jimage;
 use crate::classpath::loader::{ClassLoader, ClassLoaderSet};
 use crate::objects::instance::object::Object;
 use crate::objects::reference::Reference;
+use crate::options::ModulePatch;
 use crate::symbols::{Symbol, sym};
 use crate::thread::exceptions::{Throws, throw};
 
@@ -22,6 +23,9 @@ struct ModuleFlags {
 /// Representation of a `java.lang.Module` object
 pub struct Module {
 	name: Option<Symbol>,
+
+	/// Patches from `--patch-module`
+	patches: Option<&'static ModulePatch>,
 
 	// These fields are only ever mutated while the module lock is held
 	flags: SyncUnsafeCell<ModuleFlags>,
@@ -78,6 +82,7 @@ impl Module {
 	pub(crate) fn create_java_base(_guard: &super::ModuleLockGuard) {
 		// This doesn't use the constructors, since they do validation.
 		let java_base = Module {
+			patches: super::patches().find_module(sym!(java_base)),
 			flags: SyncUnsafeCell::new(ModuleFlags {
 				can_read_all_unnamed: false,
 			}),
@@ -154,6 +159,7 @@ impl Module {
 		}
 
 		Throws::Ok(Self {
+			patches: None,
 			flags: SyncUnsafeCell::new(ModuleFlags {
 				can_read_all_unnamed: true,
 			}),
@@ -241,6 +247,7 @@ impl Module {
 			}
 
 			let module_entry = Self {
+				patches: super::patches().find_module(module_name_sym),
 				flags: SyncUnsafeCell::new(ModuleFlags {
 					can_read_all_unnamed: false,
 				}),
@@ -365,6 +372,11 @@ impl Module {
 	/// This will only return `None` for modules created with [`Module::unnamed()`]
 	pub fn name(&self) -> Option<Symbol> {
 		self.name
+	}
+
+	/// Get the patches (`--patch-module`) of this module, if any
+	pub fn patches(&self) -> Option<&'static ModulePatch> {
+		self.patches
 	}
 
 	pub fn is_open(&self) -> bool {

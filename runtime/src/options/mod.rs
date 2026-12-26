@@ -4,7 +4,8 @@ pub mod logging;
 #[cfg(test)]
 mod tests;
 
-use crate::classpath::{ClassPathEntry, add_boot_classpath_entry};
+use crate::classpath::loader::ClassLoader;
+use crate::classpath::{ClassPath, ClassPathEntry};
 use crate::heap::{INITIAL_HEAP_SIZE, MAX_HEAP_SIZE};
 use crate::native::jvm::assertions::Assertions;
 use crate::native::jvm::system::SYSTEM_PROPERTIES;
@@ -12,13 +13,13 @@ use crate::native::jvm::vm::PREVIEW_ENABLED;
 use crate::options::error::{OptionsError, SizeTarget};
 use crate::options::flags::BooleanFlag;
 use crate::options::logging::LogOptionsBuilder;
+use crate::symbols::{Symbol, sym};
 
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::mem;
 use std::str::FromStr;
 use std::sync::OnceLock;
 
-use crate::symbols::Symbol;
 use ::jni::java_vm::{AbortHookFn, ExitHookFn, VFPrintFHookFn};
 use ::jni::sys::JavaVMInitArgs;
 use common::size::ByteSize;
@@ -60,10 +61,66 @@ pub enum Verbosity {
 	Jni,
 }
 
+/// A module patch, set from `--patch-module`
+#[derive(Debug)]
+pub struct ModulePatch {
+	module: Symbol,
+	path: ClassPath,
+}
+
+impl ModulePatch {
+	fn new(module: Symbol, path: &str) -> Self {
+		let cp = ClassPath::default();
+		for entry in path.split(':') {
+			cp.add_entry(ClassPathEntry::new(entry));
+		}
+
+		Self { module, path: cp }
+	}
+
+	/// See [`ClassPath::find_entry()`]
+	pub fn find(&self, name: &str) -> Option<Vec<u8>> {
+		self.path.find_entry(name)
+	}
+}
+
+#[derive(Debug, Default)]
+pub struct ModulePatches {
+	contains_java_base: bool,
+	patches: Vec<ModulePatch>,
+}
+
+impl ModulePatches {
+	fn push(&mut self, module: Symbol, path: &str) -> Result<(), OptionsError> {
+		// Duplicates for java.base need to be checked ahead of time. Any other duplicates can be caught
+		// later on when the module system initializes
+		if module == sym!(java_base) {
+			if self.contains_java_base {
+				return Err(OptionsError::Generic(String::from(
+					"Cannot specify java.base more than once to --patch-module",
+				)));
+			}
+
+			self.contains_java_base = true;
+		}
+
+		let patch = ModulePatch::new(module, path);
+		self.patches.push(patch);
+
+		Ok(())
+	}
+
+	/// Attempt to find the patch for the given `module`
+	pub fn find_module(&self, module: Symbol) -> Option<&ModulePatch> {
+		self.patches.iter().find(|patch| patch.module == module)
+	}
+}
+
 #[derive(Default)]
 pub struct JvmOptions {
 	hooks: Hooks,
 	verbosity: Option<Verbosity>,
+	pub module_patches: ModulePatches,
 }
 
 /// Module CLI options -> system property
@@ -119,6 +176,8 @@ impl JvmOptions {
 		let mut assertions = Assertions::default();
 		let mut class_assertions = Vec::new();
 		let mut package_assertions = Vec::new();
+
+		let mut module_patches = ModulePatches::default();
 
 		let mut raw_args = Vec::with_capacity(init.nOptions as usize);
 
@@ -206,6 +265,20 @@ impl JvmOptions {
 					system_props_guard.insert(key, val);
 				},
 				// Module stuff
+				"--patch-module" => {
+					let val = opt_split.next().unwrap();
+
+					// module=<file>(:<file>)*
+					let Some((module, path)) = val.split_once('=') else {
+						return Err(OptionsError::Generic(String::from(
+							"Missing '=' in --patch-module specification",
+						)));
+					};
+
+					module_patches.push(Symbol::intern(module), path)?;
+
+					system_props_guard.insert(String::from("jdk.module.patch"), val.to_string());
+				},
 				_ if let Some(module_prop) = MODULE_OPTION_MAPPINGS
 					.iter()
 					.find_map(|(opt, prop)| (*opt == key).then_some(*prop)) =>
@@ -264,7 +337,8 @@ impl JvmOptions {
 							.insert(String::from("jdk.boot.class.path.append"), cp.to_string());
 
 						for entry in cp.split(':') {
-							add_boot_classpath_entry(ClassPathEntry::new(entry));
+							ClassLoader::bootstrap()
+								.add_boot_classpath_entry(ClassPathEntry::new(entry));
 						}
 
 						continue;
@@ -328,7 +402,11 @@ impl JvmOptions {
 			flags::print();
 		}
 
-		Ok(Self { hooks, verbosity })
+		Ok(Self {
+			hooks,
+			verbosity,
+			module_patches,
+		})
 	}
 }
 

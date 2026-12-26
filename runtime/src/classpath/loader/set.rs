@@ -1,4 +1,4 @@
-use super::{ClassLoader, ClassLoaderType};
+use super::{ClassLoader, ClassLoaderFields, ClassLoaderType};
 use crate::classes;
 use crate::modules::Module;
 use crate::objects::reference::Reference;
@@ -60,7 +60,7 @@ impl ClassLoaderSet {
 		);
 
 		// `ModuleSet::set_unnamed()` requires the classloader ptr to be set
-		let ClassLoaderType::Normal { modules, .. } = &ret.inner else {
+		let ClassLoaderType::Normal(ClassLoaderFields { modules, .. }) = &ret.inner else {
 			unreachable!();
 		};
 

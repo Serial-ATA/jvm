@@ -1,4 +1,6 @@
-use std::sync::{Mutex, MutexGuard};
+use crate::options::ModulePatches;
+
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 mod entry;
 pub use entry::Module;
@@ -8,6 +10,16 @@ pub use package::{Package, PackageExportType};
 
 mod set;
 pub use set::ModuleSet;
+
+static PATCHES: OnceLock<ModulePatches> = OnceLock::new();
+
+pub(crate) fn set_patches(patches: ModulePatches) {
+	PATCHES.set(patches).expect("should be called once");
+}
+
+pub(crate) fn patches() -> &'static ModulePatches {
+	PATCHES.get_or_init(|| ModulePatches::default())
+}
 
 static MODULE_LOCK: Mutex<()> = Mutex::new(());
 

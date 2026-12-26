@@ -44,9 +44,11 @@ pub enum InitializationError {
 pub fn create_java_vm(args: Option<&JavaVMInitArgs>) -> Result<JavaVm, InitializationError> {
 	platform::time::init();
 
-	let _options = match args {
-		Some(args) => unsafe { JvmOptions::load(args) }
-			.map_err(|_| InitializationError::Other(JniError::InvalidArguments))?,
+	let options = match args {
+		Some(args) => unsafe { JvmOptions::load(args) }.map_err(|e| {
+			eprintln!("{e}");
+			InitializationError::Other(JniError::InvalidArguments)
+		})?,
 		None => {
 			LogOptions::default().apply();
 			JvmOptions::default()
@@ -57,6 +59,8 @@ pub fn create_java_vm(args: Option<&JavaVMInitArgs>) -> Result<JavaVm, Initializ
 		// TODO: Actually parse the options, for now this is just here to load the JImage
 		// https://github.com/openjdk/jdk/blob/03a9a88efbb68537e24b7de28c5b81d6cd8fdb04/src/hotspot/share/runtime/arguments.cpp#L3322
 	}
+
+	crate::modules::set_patches(options.module_patches);
 
 	crate::heap::ensure_initialized();
 	crate::stack::ensure_initialized();

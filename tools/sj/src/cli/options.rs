@@ -169,6 +169,7 @@ pub static OPTIONS: LazyLock<Options> = LazyLock::new(|| Options {
 		Box::new(AddOpens),
 		Box::new(AddReads),
 		Box::new(EnableNativeAccess),
+		Box::new(PatchModule),
 		Box::new(DryRun),
 		Box::new(Jar),
 		Box::new(Module),
@@ -507,6 +508,35 @@ impl CliOption for EnableNativeAccess {
 
 	fn doc_variable(&self) -> Option<&'static str> {
 		Some("<module path>")
+	}
+
+	fn doc_short(&self) -> &'static str {
+		""
+	}
+
+	fn act(
+		&self,
+		form: OptionForm,
+		cli_args: &mut Peekable<std::vec::IntoIter<String>>,
+		args: &mut Args,
+	) -> Result<(), Error> {
+		handle_module_path_spec_opt(self.variants()[0].value, form, cli_args, args)
+	}
+}
+
+pub struct PatchModule;
+
+impl PatchModule {
+	const VARIANTS: &'static [OptionVariant] = &[OptionVariant::long_with_equals("--patch-module")];
+}
+
+impl CliOption for PatchModule {
+	fn variants(&self) -> &'static [OptionVariant] {
+		Self::VARIANTS
+	}
+
+	fn doc_variable(&self) -> Option<&'static str> {
+		Some("<module>=<file>(:<file>)*")
 	}
 
 	fn doc_short(&self) -> &'static str {
