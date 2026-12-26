@@ -116,6 +116,8 @@ define_vm_flags! {
 		PrintFlagsFinal = false,
 		WhiteBoxAPI = false,
 		VMContinuations = false,
+		UseContainerSupport = true,
+		CompactStrings = true,
 	};
 
 	pub enum IntFlag: int {};

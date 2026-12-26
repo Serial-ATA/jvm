@@ -1,3 +1,5 @@
+use crate::options::flags::BooleanFlag;
+
 use std::ffi::{CStr, c_char, c_void};
 
 use ::jni::sys::{jboolean, jint, jlong};
@@ -28,7 +30,7 @@ pub extern "C" fn JVM_ActiveProcessorCount() -> jint {
 
 #[jni_call(no_env)]
 pub extern "C" fn JVM_IsUseContainerSupport() -> jboolean {
-	cfg!(target_os = "linux") // TODO: also toggleable from -XX:-UseContainerSupport
+	cfg!(target_os = "linux") && BooleanFlag::UseContainerSupport.get()
 }
 
 #[jni_call(no_env)]

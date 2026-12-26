@@ -17,10 +17,6 @@ use byte_slice_cast::{AsByteSlice, AsSliceOf};
 use common::int_types::{s1, u1, u2};
 use native_macros::jni_call;
 
-// TODO: This is controlled by a cli argument
-// Compact strings are enabled by default
-pub(crate) const COMPACT_STRINGS: bool = true;
-
 pub const LATIN1: s1 = 0;
 pub const UTF16: s1 = 1;
 

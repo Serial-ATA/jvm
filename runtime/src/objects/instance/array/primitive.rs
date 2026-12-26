@@ -111,12 +111,6 @@ impl PrimitiveArrayInstanceRef {
 		// SAFETY: Every primtive type can be represented as bytes
 		unsafe { slice::from_raw_parts(self.field_base().cast_const(), self.length as usize) }
 	}
-
-	// TODO: Remove this, not sound
-	pub fn as_bytes_mut(&self) -> &mut [u8] {
-		// SAFETY: Every primitive type can be represented as bytes
-		unsafe { slice::from_raw_parts_mut(self.field_base().cast::<u8>(), self.length as usize) }
-	}
 }
 
 impl Object for PrimitiveArrayInstanceRef {

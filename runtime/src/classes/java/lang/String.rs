@@ -4,6 +4,7 @@ use crate::objects::instance::array::{PrimitiveArrayInstance, PrimitiveArrayInst
 use crate::objects::instance::class::{ClassInstance, ClassInstanceRef};
 use crate::objects::instance::object::Object;
 use crate::objects::reference::Reference;
+use crate::options::flags::BooleanFlag;
 use crate::symbols::Symbol;
 use crate::thread::exceptions::{Throws, throw};
 use crate::{globals, native};
@@ -85,7 +86,7 @@ where
 {
 	fn inner(string: &[u8], is_utf8: bool) -> ClassInstanceRef {
 		let mut is_latin1 = false;
-		if is_utf8 && native::jvm::strings::COMPACT_STRINGS {
+		if is_utf8 && BooleanFlag::CompactStrings.get() {
 			is_latin1 = str_is_latin1(string);
 		}
 
