@@ -13,7 +13,7 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 
 use jni_sys::{JNIEnv, JavaVM, jint};
-use platform::{JNI_LIB_PREFIX, JNI_LIB_SUFFIX};
+use platform::libs::{JNI_LIB_PREFIX, JNI_LIB_SUFFIX};
 
 #[derive(Default, Debug, Clone)]
 pub struct JavaVmBuilder {

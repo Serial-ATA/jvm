@@ -16,9 +16,6 @@ cfg_select! {
 
 // Exports
 
-pub use imp::JNI_LIB_SUFFIX;
-pub const JNI_LIB_PREFIX: &str = "lib";
-
 pub mod io;
 pub(super) mod libs;
 pub(crate) mod locale;

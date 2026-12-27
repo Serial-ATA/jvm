@@ -5,6 +5,10 @@ use std::marker::PhantomData;
 
 use libc::{c_char, c_int};
 
+// Exports
+pub use super::imp::libs::JNI_LIB_SUFFIX;
+pub const JNI_LIB_PREFIX: &str = "lib";
+
 pub struct LibraryImpl {
 	lib: *mut c_void,
 }

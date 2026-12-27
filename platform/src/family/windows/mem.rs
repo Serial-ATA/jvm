@@ -1,6 +1,9 @@
-/// [**WINDOWS**] Get the size of a page in bytes
-///
-/// This shouldn't ever change during execution, so the result is cached after the first call.
+use std::ptr::NonNull;
+
 pub fn get_page_size() -> usize {
 	unimplemented!("Windows::mem::get_page_size")
+}
+
+pub fn faulty_address() -> NonNull<u8> {
+	unimplemented!("Windows::mem::faulty_address")
 }

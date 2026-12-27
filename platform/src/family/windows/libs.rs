@@ -3,6 +3,9 @@ use crate::libs::{Error, Result};
 use std::ffi::{CStr, OsString, c_void};
 use std::marker::PhantomData;
 
+pub const JNI_LIB_PREFIX: &str = "";
+pub const JNI_LIB_SUFFIX: &str = ".dll";
+
 pub struct LibraryImpl {}
 
 impl LibraryImpl {

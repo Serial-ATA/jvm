@@ -1,3 +1,5 @@
+use super::imp::signals as imp;
+
 use std::borrow::Cow;
 use std::ffi::c_void;
 
@@ -5,11 +7,11 @@ use std::ffi::c_void;
 ///
 /// All methods simply defer to their platform-specific implementations
 #[derive(Copy, Clone)]
-pub struct SignalHandler(super::SignalHandlerT);
+pub struct SignalHandler(imp::SignalHandlerT);
 
 impl SignalHandler {
 	pub fn user_handler() -> Self {
-		Self(super::SignalHandlerT::user_handler())
+		Self(imp::SignalHandlerT::user_handler())
 	}
 
 	pub fn as_usize(self) -> usize {
@@ -26,7 +28,7 @@ impl SignalHandler {
 	///
 	/// The caller *must* ensure that `handler` is a valid signal handler
 	pub unsafe fn from_raw(handler: usize) -> Self {
-		let imp = unsafe { super::SignalHandlerT::from_raw(handler) };
+		let imp = unsafe { imp::SignalHandlerT::from_raw(handler) };
 		Self(imp)
 	}
 }
@@ -37,7 +39,7 @@ impl PartialEq<SignalHandler> for SignalHandler {
 	}
 }
 
-impl From<SignalHandler> for super::SignalHandlerT {
+impl From<SignalHandler> for imp::SignalHandlerT {
 	fn from(handler: SignalHandler) -> Self {
 		handler.0
 	}

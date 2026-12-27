@@ -207,7 +207,9 @@ macro_rules! define_primitive_array_methods {
                         unsafe { *isCopy = JNI_FALSE }
                     }
 
-                    todo!()
+                    // Have to return a dummy address here, since empty arrays _are_ a valid case, and
+                    // returning null, by spec, is only allowed for error cases
+                    return platform::mem::faulty_address().cast().as_ptr();
                 }
 
                 let mut copy = box_slice![Default::default(); elements.len()];

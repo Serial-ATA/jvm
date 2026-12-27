@@ -248,8 +248,8 @@ fn init_locale(
 		}
 
 		if let Some(variant_field) = variant_field
-			&& let Some((_, variant)) =
-				crate::locale::base_variant_names().find(|(k, _)| k.to_bytes() == variant)
+			&& let Some((_, variant)) = crate::family::unix::locale::base_variant_names()
+				.find(|(k, _)| k.to_bytes() == variant)
 		{
 			let variant = variant
 				.to_str()

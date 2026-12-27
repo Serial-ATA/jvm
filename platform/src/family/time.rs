@@ -1,7 +1,5 @@
-#[cfg(target_family = "unix")]
-use super::unix::time as imp;
-#[cfg(target_family = "windows")]
-use super::windows::time as imp;
+use super::imp::time as imp;
+
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 

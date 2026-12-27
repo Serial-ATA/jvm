@@ -10,7 +10,7 @@ use jni::error::JniError;
 use jni::java_vm::{JavaVm, VmInitArgs};
 use jni::objects::{JClass, JObjectArray, JValue};
 use jni::sys::{jint, jlong, jsize};
-use platform::{JNI_LIB_PREFIX, JNI_LIB_SUFFIX};
+use platform::libs::{JNI_LIB_PREFIX, JNI_LIB_SUFFIX};
 
 const MAIN_METHOD_SIGNATURE: &str = "([Ljava/lang/String;)V";
 

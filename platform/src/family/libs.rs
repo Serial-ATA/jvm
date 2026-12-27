@@ -1,9 +1,10 @@
-use crate::{JNI_LIB_PREFIX, JNI_LIB_SUFFIX};
-
 use std::ffi::{CStr, NulError, OsString, c_void};
 use std::marker::PhantomData;
 use std::ops::Deref;
 use std::path::Path;
+
+// Exports
+pub use super::imp::libs::{JNI_LIB_PREFIX, JNI_LIB_SUFFIX};
 
 #[derive(Debug)]
 pub enum Error {

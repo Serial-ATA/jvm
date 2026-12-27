@@ -5,10 +5,7 @@ use std::sync::OnceLock;
 
 // Export family specific impls
 
-#[cfg(target_family = "unix")]
-pub use super::unix::env::*;
-#[cfg(target_family = "windows")]
-pub use super::windows::env::*;
+pub use super::imp::env::*;
 
 // We can just share the paths, they'll never change during runtime
 static SYSTEM_PATHS: OnceLock<Option<SystemPaths>> = OnceLock::new();
