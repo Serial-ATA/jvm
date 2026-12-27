@@ -485,4 +485,22 @@ impl Module {
 			}
 		})
 	}
+
+	pub fn add_exports_to_all_unnamed(&self, package_name: String) {
+		if self.name().is_none() || self.is_open() {
+			// Nothing to do if `from` is unnamed or open. All packages are exported by default.
+			return;
+		}
+
+		super::with_module_lock(|guard| {
+			let Some(package) = self
+				.classloader()
+				.lookup_package(guard, Symbol::intern(package_name))
+			else {
+				return;
+			};
+
+			package.set_export_type(guard, PackageExportType::AllUnnamed);
+		})
+	}
 }

@@ -14,8 +14,6 @@ pub enum PackageExportType {
 	Unqualified,
 	/// Package is qualifiedly exported
 	AllUnnamed,
-	/// Package is exported to all unnamed modules
-	UnqualifiedOrAllUnnamed,
 }
 
 /// A representation of a package in Java

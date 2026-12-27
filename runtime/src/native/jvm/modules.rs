@@ -5,12 +5,39 @@ use crate::native::jni::references::JObjectExt;
 use crate::native::jni::{JniEnvExt, JniObjectArrayExt, JniStringExt};
 use crate::objects::reference::Reference;
 use crate::symbols::Symbol;
-use crate::thread::exceptions::{Throws, handle_exception, throw};
+use crate::thread::JavaThread;
+use crate::thread::exceptions::{Throws, handle_exception, throw, throw_with_ret};
 
 use ::jni::env::JniEnv;
 use ::jni::objects::{JClass, JObject, JObjectArray, JString};
 use ::jni::sys::jboolean;
 use native_macros::jni_call;
+
+fn extract_module(thread: &'static JavaThread, module: JObject) -> Option<&'static Module> {
+	let Some(module) = (unsafe { module.to_reference() }) else {
+		throw_with_ret!(None, thread, NullPointerException, "module is null");
+	};
+
+	let Some(from_ptr) = classes::java::lang::Module::injected_module_ptr_for(module) else {
+		throw_with_ret!(
+			None,
+			thread,
+			IllegalArgumentException,
+			"module is not valid"
+		);
+	};
+
+	Some(unsafe { &*from_ptr })
+}
+
+fn extract_package_name(thread: &'static JavaThread, package: JString) -> Option<String> {
+	if package.is_null() {
+		throw_with_ret!(None, thread, NullPointerException, "package is null");
+	}
+
+	let package_name = handle_exception!(None, thread, unsafe { package.extract() });
+	Some(Package::name_to_internal(&package_name))
+}
 
 #[jni_call]
 pub extern "C" fn JVM_DefineModule(
@@ -89,63 +116,52 @@ pub extern "C" fn JVM_AddModuleExports(
 ) {
 	let thread = unsafe { env.thread() };
 
-	let Some(from_module) = (unsafe { from_module.to_reference() }) else {
-		throw!(thread, NullPointerException, "from_module is null");
+	let Some(from_module) = extract_module(thread, from_module) else {
+		return; // Exception thrown
 	};
 
-	let Some(to_module) = (unsafe { to_module.to_reference() }) else {
-		throw!(thread, NullPointerException, "to_module is null");
+	let Some(to_module) = extract_module(thread, to_module) else {
+		return; // Exception thrown
 	};
 
-	if package.is_null() {
-		throw!(thread, NullPointerException, "package is null");
-	}
-
-	let Some(from_ptr) = classes::java::lang::Module::injected_module_ptr_for(from_module) else {
-		throw!(thread, IllegalArgumentException, "from_module is not valid");
+	let Some(package_name) = extract_package_name(thread, package) else {
+		return; // Exception thrown
 	};
 
-	let Some(to_ptr) = classes::java::lang::Module::injected_module_ptr_for(to_module) else {
-		throw!(thread, IllegalArgumentException, "to_module is not valid");
-	};
-
-	let package_name = handle_exception!(thread, unsafe { package.extract() });
-	let package_name = Package::name_to_internal(&package_name);
-
-	let from_module = unsafe { &*from_ptr };
-	let to_module = unsafe { &*to_ptr };
 	from_module.add_exports(Some(to_module), package_name);
 }
 
 #[jni_call]
 pub extern "C" fn JVM_AddModuleExportsToAllUnnamed(
-	_env: JniEnv,
-	_from_module: JObject,
-	_package: JString,
+	env: JniEnv,
+	from_module: JObject,
+	package: JString,
 ) {
-	todo!()
+	let thread = unsafe { env.thread() };
+
+	let Some(from_module) = extract_module(thread, from_module) else {
+		return; // Exception thrown
+	};
+
+	let Some(package_name) = extract_package_name(thread, package) else {
+		return; // Exception thrown
+	};
+
+	from_module.add_exports_to_all_unnamed(package_name);
 }
 
 #[jni_call]
 pub extern "C" fn JVM_AddModuleExportsToAll(env: JniEnv, from_module: JObject, package: JString) {
 	let thread = unsafe { env.thread() };
 
-	let Some(from_module) = (unsafe { from_module.to_reference() }) else {
-		throw!(thread, NullPointerException, "from_module is null");
+	let Some(from_module) = extract_module(thread, from_module) else {
+		return; // Exception thrown
 	};
 
-	if package.is_null() {
-		throw!(thread, NullPointerException, "package is null");
-	}
-
-	let Some(from_ptr) = classes::java::lang::Module::injected_module_ptr_for(from_module) else {
-		throw!(thread, IllegalArgumentException, "from_module is not valid");
+	let Some(package_name) = extract_package_name(thread, package) else {
+		return; // Exception thrown
 	};
 
-	let package_name = handle_exception!(thread, unsafe { package.extract() });
-	let package_name = Package::name_to_internal(&package_name);
-
-	let from_module = unsafe { &*from_ptr };
 	from_module.add_exports(None, package_name);
 }
 
@@ -153,15 +169,10 @@ pub extern "C" fn JVM_AddModuleExportsToAll(env: JniEnv, from_module: JObject, p
 pub extern "C" fn JVM_AddReadsModule(env: JniEnv, from_module: JObject, source_module: JObject) {
 	let thread = unsafe { env.thread() };
 
-	let Some(from_module) = (unsafe { from_module.to_reference() }) else {
-		throw!(thread, NullPointerException, "from_module is null");
+	let Some(from_module) = extract_module(thread, from_module) else {
+		return; // Exception thrown
 	};
 
-	let Some(from_ptr) = classes::java::lang::Module::injected_module_ptr_for(from_module) else {
-		throw!(thread, IllegalArgumentException, "from_module is not valid");
-	};
-
-	let from_module = unsafe { &*from_ptr };
 	if from_module.name().is_none() {
 		// Nothing to do if `from` is unnamed
 		return;
