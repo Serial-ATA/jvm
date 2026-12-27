@@ -20,13 +20,24 @@ use ::jni::sys::{
 use common::box_slice;
 use common::int_types::u1;
 
+fn verify_mode(mode: jint) -> Throws<()> {
+	match mode {
+		0 | JNI_COMMIT | JNI_ABORT => Throws::Ok(()),
+		_ => throw!(
+			@DEFER
+			IllegalArgumentException,
+			"invalid mode `{mode}`"
+		),
+	}
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn GetArrayLength(env: *mut JNIEnv, array: jarray) -> jsize {
 	let thread = JavaThread::current();
 	assert_eq!(thread.env().raw(), env);
 
 	let Some(obj) = (unsafe { array.to_reference() }) else {
-		panic!("null object passed to `GetArrayLength`");
+		throw_with_ret!(0, thread, NullPointerException);
 	};
 
 	let len = obj.array_length().expect("expected array reference");
@@ -87,25 +98,24 @@ pub unsafe extern "system" fn SetObjectArrayElement(
 	index: jsize,
 	val: jobject,
 ) {
+	let thread = JavaThread::current();
+	assert_eq!(thread.env().raw(), env);
+
 	let array = unsafe { array.to_reference() };
 	let Some(array) = array else {
-		return; // TODO: NPE?
+		throw!(thread, NullPointerException);
 	};
 
 	let array = array.extract_object_array();
 
-	let val = unsafe { val.to_reference() };
-	let Some(val) = val else {
-		return; // TODO: ArrayStoreException?
-	};
+	let val = unsafe { val.to_reference_maybe_null() };
+	if !val.is_null() && !val.is_instance_of(array.class()) {
+		throw!(thread, ArrayStoreException);
+	}
 
 	match array.store(index, val) {
 		Throws::Ok(_) => {},
-		Throws::Exception(e) => {
-			let thread = JavaThread::current();
-			assert_eq!(thread.env().raw(), env);
-			e.throw(thread)
-		},
+		Throws::Exception(e) => e.throw(thread),
 	}
 }
 
@@ -142,7 +152,7 @@ macro_rules! define_primitive_array_methods {
                 assert_eq!(thread.env().raw(), env);
 
                 let Some(array) = (unsafe { array.to_reference() }) else {
-                    panic!("Invalid arguments to `{}`", stringify!([<Get $java_type:camel ArrayRegion>]));
+                    throw!(thread, NullPointerException);
                 };
 
                 if start < 0 || l < 0 {
@@ -174,7 +184,7 @@ macro_rules! define_primitive_array_methods {
                 assert_eq!(thread.env().raw(), env);
 
                 let Some(array) = (unsafe { array.to_reference() }) else {
-                    panic!("Invalid arguments to `{}`", stringify!([<Set $java_type:camel ArrayRegion>]));
+                    throw!(thread, NullPointerException);
                 };
 
                 if start < 0 || len < 0 {
@@ -197,7 +207,7 @@ macro_rules! define_primitive_array_methods {
                 assert_eq!(thread.env().raw(), env);
 
                 let Some(array) = (unsafe { array.to_reference() }) else {
-                    panic!("Invalid arguments to `{}`", stringify!([<Get $java_type:camel ArrayElements>]));
+                    throw_with_ret!(std::ptr::null_mut(), thread, NullPointerException);
                 };
                 let array = array.extract_primitive_array();
 
@@ -233,9 +243,11 @@ macro_rules! define_primitive_array_methods {
                 assert_eq!(thread.env().raw(), env);
 
                 let Some(array) = (unsafe { array.to_reference() }) else {
-                    panic!("Invalid arguments to `{}`", stringify!([<Get $java_type:camel ArrayElements>]));
+                    throw!(thread, ArrayIndexOutOfBoundsException);
                 };
                 let array = array.extract_primitive_array();
+
+                handle_exception!(thread, verify_mode(mode));
 
                 if array.is_empty() {
                     return; // Nothing to do
@@ -279,7 +291,7 @@ pub unsafe extern "system" fn GetPrimitiveArrayCritical(
 	assert_eq!(thread.env().raw(), env);
 
 	let Some(array) = (unsafe { array.to_reference() }) else {
-		panic!("null object passed to `GetPrimitiveArrayCritical`");
+		throw_with_ret!(ptr::null_mut(), thread, NullPointerException);
 	};
 	let array = array.extract_primitive_array();
 
@@ -301,14 +313,11 @@ pub unsafe extern "system" fn ReleasePrimitiveArrayCritical(
 	let thread = JavaThread::current();
 	assert_eq!(thread.env().raw(), env);
 
-	// Unused, we never produce copies
-	match mode {
-		0 | JNI_COMMIT | JNI_ABORT => {},
-		_ => panic!("invalid mode `{mode}` for `ReleasePrimitiveArrayCritical`"),
-	}
+	// We don't actually use the mode since we never produce copies
+	handle_exception!(thread, verify_mode(mode));
 
 	let Some(array) = (unsafe { array.to_reference() }) else {
-		panic!("null object passed to `ReleasePrimitiveArrayCritical`");
+		throw!(thread, NullPointerException);
 	};
 	assert!(array.is_primitive_array());
 

@@ -286,6 +286,7 @@ vm_symbols::define_symbols! {
 
 	java_lang_NegativeArraySizeException: "java/lang/NegativeArraySizeException",
 	java_lang_ArrayIndexOutOfBoundsException: "java/lang/ArrayIndexOutOfBoundsException",
+	java_lang_ArrayStoreException: "java/lang/ArrayStoreException",
 
 	java_lang_StringIndexOutOfBoundsException: "java/lang/StringIndexOutOfBoundsException",
 

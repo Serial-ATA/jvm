@@ -152,6 +152,8 @@ pub enum ExceptionKind {
 	NegativeArraySizeException,
 	/// java.lang.ArrayIndexOutOfBoundsException
 	ArrayIndexOutOfBoundsException,
+	/// java.lang.ArrayStoreException
+	ArrayStoreException,
 
 	/// java.lang.StringIndexOutOfBoundsException
 	StringIndexOutOfBoundsException,
@@ -222,6 +224,9 @@ impl ExceptionKind {
 			ExceptionKind::NegativeArraySizeException => sym!(java_lang_NegativeArraySizeException),
 			ExceptionKind::ArrayIndexOutOfBoundsException => {
 				sym!(java_lang_ArrayIndexOutOfBoundsException)
+			},
+			ExceptionKind::ArrayStoreException => {
+				sym!(java_lang_ArrayStoreException)
 			},
 
 			ExceptionKind::StringIndexOutOfBoundsException => {
