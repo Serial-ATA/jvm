@@ -113,9 +113,11 @@ impl InitializationGuard {
 }
 
 impl Class {
-	/// Whether this class can be cast into `class`
+	/// Whether this class can be cast into `other`
 	#[allow(non_snake_case)]
 	pub fn can_cast_to(&self, other: ClassPtr) -> bool {
+		// https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-6.html#jvms-6.5.checkcast
+
 		// The following rules are used to determine whether an objectref that is not null can be cast to the resolved type
 		//
 		// S is the type of the object referred to by objectref, and T is the resolved class, array, or interface type
@@ -124,48 +126,53 @@ impl Class {
 		let T_class = other;
 
 		// If S is a class type, then:
-		//
-		//     If T is a class type, then S must be the same class as T, or S must be a subclass of T;
-		if !S_class.is_array() && !T_class.is_interface() && !T_class.is_array() {
-			if S_class == T_class {
-				return true;
+		if !S_class.is_array() {
+			//     If T is a class type, then S must be the same class as T, or S must be a subclass of T;
+			if !T_class.is_interface() && !T_class.is_array() {
+				if S_class == T_class {
+					return true;
+				}
+
+				return S_class.is_subclass_of(T_class);
 			}
 
-			return S_class.is_subclass_of(T_class);
-		}
-		//     If T is an interface type, then S must implement interface T.
-		if T_class.is_interface() {
-			return S_class.implements(T_class);
+			//     If T is an interface type, then S must implement interface T.
+			if T_class.is_interface() {
+				return S_class.implements(T_class);
+			}
 		}
 
 		// If S is an array type SC[], that is, an array of components of type SC, then:
-		//
-		//     If T is a class type, then T must be Object.
-		if !T_class.is_interface() && !T_class.is_array() {
-			return T_class == crate::globals::classes::java_lang_Object();
-		}
-		//     If T is an interface type, then T must be one of the interfaces implemented by arrays (JLS §4.10.3).
-		if T_class.is_interface() {
-			return T_class == crate::globals::classes::java_lang_Cloneable()
-				|| T_class == crate::globals::classes::java_io_Serializable();
-		}
-		//     If T is an array type TC[], that is, an array of components of type TC, then one of the following must be true:
-		if T_class.is_array() {
-			//         TC and SC are the same primitive type.
-			let source_component = S_class.array_component_name();
-			let dest_component = T_class.array_component_name();
-			if PRIMITIVE_TYPE_CODES.contains(&source_component)
-				|| PRIMITIVE_TYPE_CODES.contains(&dest_component)
-			{
-				return source_component == dest_component;
+		if S_class.is_array() {
+			//     If T is a class type, then T must be Object.
+			if !T_class.is_interface() && !T_class.is_array() {
+				return T_class == crate::globals::classes::java_lang_Object();
 			}
 
-			//         TC and SC are reference types, and type SC can be cast to TC by these run-time rules.
+			//     If T is an interface type, then T must be one of the interfaces implemented by arrays (JLS §4.10.3).
+			if T_class.is_interface() {
+				return T_class == crate::globals::classes::java_lang_Cloneable()
+					|| T_class == crate::globals::classes::java_io_Serializable();
+			}
 
-			// It's impossible to get a reference to an unloaded class
-			let S_class = S_class.loader().lookup_class(source_component).unwrap();
-			let T_class = T_class.loader().lookup_class(dest_component).unwrap();
-			return S_class.can_cast_to(T_class);
+			//     If T is an array type TC[], that is, an array of components of type TC, then one of the following must be true:
+			if T_class.is_array() {
+				//         TC and SC are the same primitive type.
+				let source_component = S_class.array_component_name();
+				let dest_component = T_class.array_component_name();
+				if PRIMITIVE_TYPE_CODES.contains(&source_component)
+					|| PRIMITIVE_TYPE_CODES.contains(&dest_component)
+				{
+					return source_component == dest_component;
+				}
+
+				//         TC and SC are reference types, and type SC can be cast to TC by these run-time rules.
+
+				// It's impossible to get a reference to an unloaded class
+				let S_class = S_class.loader().lookup_class(source_component).unwrap();
+				let T_class = T_class.loader().lookup_class(dest_component).unwrap();
+				return S_class.can_cast_to(T_class);
+			}
 		}
 
 		false
