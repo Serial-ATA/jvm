@@ -10,7 +10,7 @@ use std::alloc::Layout;
 use std::borrow::Cow;
 use std::{ptr, slice};
 
-use ::jni::sys::{JNIEnv, jboolean, jchar, jsize, jstring};
+use ::jni::sys::{JNIEnv, jboolean, jbyte, jchar, jsize, jstring};
 use common::unicode;
 use libc::strlen;
 
@@ -195,9 +195,14 @@ pub unsafe extern "system" fn GetStringRegion(
 		return;
 	}
 
-	let buf = unsafe { slice::from_raw_parts_mut(buf, len as usize) };
+	// Need to cast to a `jbyte` slice
+	let buf_byte_len = (len as usize)
+		.checked_mul(size_of::<jchar>())
+		.expect("GetStringRegion overflow");
+	let buf = unsafe { slice::from_raw_parts_mut(buf.cast::<jbyte>(), buf_byte_len) };
+
 	value
-		.write_region::<jchar>(start, buf)
+		.write_region::<jbyte>(start, buf)
 		.expect("preconditions already checked")
 }
 

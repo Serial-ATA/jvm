@@ -456,6 +456,7 @@ vm_symbols::define_symbols! {
 	coder,
 	hash,
 	hashIsZero,
+	COMPACT_STRINGS,
 	fd,
 	path,
 	r#in: "in",

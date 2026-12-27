@@ -356,6 +356,11 @@ fn initialize_global_classes(thread: &'static JavaThread) -> Throws<()> {
 	crate::globals::classes::java_lang_Class().initialize(thread)?;
 	crate::globals::classes::java_lang_String().initialize(thread)?;
 
+	// SAFETY: Preconditions filled in `init_field_offsets` && `java_lang_String().initialize()`
+	unsafe {
+		classes::java::lang::String::init();
+	}
+
 	crate::globals::classes::java_lang_Character().initialize(thread)?;
 
 	crate::globals::classes::java_lang_Thread().initialize(thread)?;

@@ -310,4 +310,26 @@ crate::classes::field_module! {
 	///
 	/// Expected type: `jboolean`
 	@FIELD hashIsZero: FieldType::Boolean,
+	/// `java.lang.String#COMPACT_STRINGS` field offset
+	///
+	/// Expected type: `jboolean`
+	@FIELD COMPACT_STRINGS: FieldType::Boolean,
+}
+
+/// Initialize the static fields for `java.lang.String`
+///
+/// # Safety
+///
+/// This **requires** that:
+///
+/// * `java.lang.String` is loaded *and* initialized
+/// * all field offsets have been initialized
+pub unsafe fn init() {
+	let class = globals::classes::java_lang_String();
+	let mirror = class.mirror();
+
+	mirror.put_field_value(
+		COMPACT_STRINGS_field(),
+		Operand::from(jint::from(BooleanFlag::CompactStrings.get())),
+	);
 }
