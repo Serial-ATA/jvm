@@ -109,8 +109,11 @@ pub unsafe extern "system" fn SetObjectArrayElement(
 	let array = array.extract_object_array();
 
 	let val = unsafe { val.to_reference_maybe_null() };
-	if !val.is_null() && !val.is_instance_of(array.class()) {
-		throw!(thread, ArrayStoreException);
+	if !val.is_null() {
+		let component_class = handle_exception!(thread, array.component_class());
+		if !val.is_instance_of(component_class) {
+			throw!(thread, ArrayStoreException);
+		}
 	}
 
 	match array.store(index, val) {

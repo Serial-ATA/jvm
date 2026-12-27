@@ -194,6 +194,15 @@ impl ObjectArrayInstance {
 
 		Throws::Ok(initial_instance)
 	}
+
+	/// Get the array's component class
+	///
+	/// # Exceptions
+	///
+	/// This may throw an exception, as the class may need to be loaded first
+	pub fn component_class(&self) -> Throws<ClassPtr> {
+		self.class.loader().load(self.class.array_component_name())
+	}
 }
 
 impl CloneableInstance for ObjectArrayInstanceRef {
