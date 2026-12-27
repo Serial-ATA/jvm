@@ -5,7 +5,7 @@ use super::{
 use crate::attribute::BootstrapMethod;
 use crate::constant_pool::ConstantPool;
 use crate::constant_pool::types::{
-	self, ConstantPoolEntryError, LoadableConstantPoolValue, MethodHandleEntry,
+	self, ClassNameEntry, ConstantPoolEntryError, LoadableConstantPoolValue, MethodHandleEntry,
 };
 
 use std::fmt::{Debug, Formatter};
@@ -130,7 +130,11 @@ impl ResolvedElementValue {
 					const_value: unicode::decode(&const_value)?.to_string(),
 				};
 			},
-			ElementValueType::Class { .. } => todo!(),
+			ElementValueType::Class { class_info_index } => {
+				let class_info =
+					constant_pool.get::<types::raw::RawClassName>(*class_info_index)?;
+				value = ResolvedElementValueType::Class(class_info.into_owned());
+			},
 			ElementValueType::Annotation { annotation } => {
 				let annotation = ResolvedAnnotation::resolve_from(annotation, constant_pool)?;
 				value = ResolvedElementValueType::Annotation { annotation };
@@ -162,9 +166,7 @@ pub enum ResolvedElementValueType {
 		type_name: String,
 		const_value: String,
 	},
-	Class {
-		class_info_index: u2,
-	},
+	Class(ClassNameEntry<'static>),
 	Annotation {
 		annotation: ResolvedAnnotation,
 	},
