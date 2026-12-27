@@ -8,25 +8,71 @@ use crate::thread::JavaThread;
 
 use classfile::FieldType;
 use instructions::Operand;
-use jni::sys::{jboolean, jlong};
+use jni::sys::{jboolean, jint, jlong};
+use jvmti::env::thread::{ThreadState, ThreadStateSet};
 
-/// Value for the `java.lang.Thread$FieldHolder#status` field
+/// Value for the `java.lang.Thread$FieldHolder#threadStatus` field
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum ThreadStatus {
 	New = 0,
-	Runnable = 1,
-	Sleeping = 2,
-	InObjectWait = 3,
-	InObjectWaitTimed = 4,
-	Parked = 5,
-	ParkedTimed = 6,
-	BlockedOnMonitorEnter = 7,
-	Terminated = 8,
+	Runnable = ThreadStateSet::RUNNABLE.bits() as i32,
+	Sleeping = ThreadStateSet::TIMED_WAITING.bits() as i32 | ThreadState::Sleeping as i32,
+	InObjectWait = ThreadStateSet::WAITING.bits() as i32 | ThreadState::InObjectWait as i32,
+	InObjectWaitTimed =
+		ThreadStateSet::TIMED_WAITING.bits() as i32 | ThreadState::InObjectWait as i32,
+	Parked = ThreadStateSet::WAITING.bits() as i32 | ThreadState::Parked as i32,
+	ParkedTimed = ThreadStateSet::TIMED_WAITING.bits() as i32 | ThreadState::Parked as i32,
+	BlockedOnMonitorEnter = ThreadState::Alive as i32 | ThreadState::BlockedOnMonitorEnter as i32,
+	Terminated = ThreadState::Terminated as i32,
 }
 
-impl ThreadStatus {
-	const MAX: ThreadStatus = ThreadStatus::Terminated;
+impl TryFrom<jint> for ThreadStatus {
+	type Error = ();
+
+	fn try_from(value: jint) -> Result<Self, Self::Error> {
+		[
+			(ThreadStatus::New, 0),
+			(
+				ThreadStatus::Runnable,
+				ThreadStateSet::RUNNABLE.bits() as i32,
+			),
+			(
+				ThreadStatus::Sleeping,
+				ThreadStateSet::TIMED_WAITING.bits() as i32 | ThreadState::Sleeping as i32,
+			),
+			(
+				ThreadStatus::InObjectWait,
+				ThreadStateSet::WAITING.bits() as i32 | ThreadState::InObjectWait as i32,
+			),
+			(
+				ThreadStatus::InObjectWaitTimed,
+				ThreadStateSet::TIMED_WAITING.bits() as i32 | ThreadState::InObjectWait as i32,
+			),
+			(
+				ThreadStatus::Parked,
+				ThreadStateSet::WAITING.bits() as i32 | ThreadState::Parked as i32,
+			),
+			(
+				ThreadStatus::ParkedTimed,
+				ThreadStateSet::TIMED_WAITING.bits() as i32 | ThreadState::Parked as i32,
+			),
+			(
+				ThreadStatus::BlockedOnMonitorEnter,
+				ThreadState::Alive as i32 | ThreadState::BlockedOnMonitorEnter as i32,
+			),
+			(ThreadStatus::Terminated, ThreadState::Terminated as i32),
+		]
+		.iter()
+		.find_map(|(status, val)| {
+			if *val == value {
+				return Some(*status);
+			}
+
+			None
+		})
+		.ok_or(())
+	}
 }
 
 /// Initialize the `java.lang.Thread` object of the current thread
@@ -159,8 +205,7 @@ pub mod holder {
 			.expect_int();
 
 		// TODO: Would be nice to not panic here
-		assert!(value <= ThreadStatus::MAX as jint);
-		unsafe { std::mem::transmute(value) }
+		ThreadStatus::try_from(value).unwrap()
 	}
 
 	pub fn set_threadStatus<I: AsClassInstanceRef>(this: I, thread_status: ThreadStatus) {

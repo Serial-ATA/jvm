@@ -6,7 +6,6 @@ use crate::modules::{Module, ModuleLockGuard, ModuleSet, Package, with_module_lo
 use crate::native::jvm::strings::StringInterner;
 use crate::objects::class::{Class, ClassPtr};
 use crate::objects::reference::Reference;
-use crate::options::ModulePatches;
 use crate::symbols::{Symbol, sym};
 use crate::thread::JavaThread;
 use crate::thread::exceptions::{Exception, ExceptionKind, Throws, throw};
@@ -50,9 +49,6 @@ struct ClassLoaderFields {
 	// loader, and is only false *very* early in the initialization process, before `ClassLoader::fixup_mirrors()`
 	// is called.
 	mirrors_available: SyncUnsafeCell<bool>,
-
-	/// Patched module entries from `--patch-module`
-	module_patches: ModulePatches,
 
 	// Access to these fields is manually synchronized with the global module mutex
 	modules: ModuleSet,
@@ -166,7 +162,6 @@ impl ClassLoader {
 				boot_class_path: ClassPath::default(),
 
 				mirrors_available: SyncUnsafeCell::new(true),
-				module_patches: ModulePatches::default(),
 				modules: ModuleSet::new(),
 				packages: SyncUnsafeCell::new(HashMap::new()),
 			}),
@@ -278,7 +273,6 @@ impl ClassLoader {
 					java_base: SyncUnsafeCell::new(None),
 					boot_class_path: ClassPath::default(),
 					mirrors_available: SyncUnsafeCell::new(false),
-					module_patches: ModulePatches::default(),
 					modules: ModuleSet::new(),
 					packages: SyncUnsafeCell::new(HashMap::new()),
 				}),

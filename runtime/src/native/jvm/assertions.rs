@@ -34,7 +34,7 @@ impl Assertions {
 static ASSERTIONS: OnceLock<Assertions> = OnceLock::new();
 
 fn assertions() -> &'static Assertions {
-	ASSERTIONS.get().expect("should be set")
+	ASSERTIONS.get_or_init(|| Assertions::default())
 }
 
 #[jni_call]

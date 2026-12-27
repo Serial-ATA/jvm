@@ -1,4 +1,5 @@
 use crate::classes;
+use crate::classes::java::lang::Thread::ThreadStatus;
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::objects::class::ClassInitializationState;
@@ -9,17 +10,18 @@ use crate::objects::reference::Reference;
 use crate::thread::exceptions::{Throws, throw, throw_with_ret};
 use crate::thread::pool::ThreadPool;
 
+use std::alloc::{AllocError, Layout};
+use std::marker::PhantomData;
+use std::ptr::NonNull;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
 use ::jni::env::{JniEnv, JniNativeMethod};
 use ::jni::objects::{JArray, JByteArray, JClass, JDoubleArray, JObject, JString, JThrowable};
 use ::jni::sys::{jboolean, jbyte, jchar, jdouble, jfloat, jint, jlong, jshort};
 use classfile::accessflags::FieldAccessFlags;
 use common::atomic::{Atomic, AtomicCounterpart};
 use native_macros::jni_call;
-use std::alloc::{AllocError, Layout};
-use std::marker::PhantomData;
-use std::ptr::NonNull;
-use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 /// Wrapper for unsafe operations
 ///
@@ -511,16 +513,20 @@ extern "C" fn unpark(
 
 #[jni_call]
 extern "C" fn park(
-	_env: JniEnv,
+	env: JniEnv,
 	_this: JObject, // jdk.internal.misc.Unsafe
 	is_absolute: jboolean,
 	time: jlong,
 ) {
+	let thread = unsafe { env.thread() };
+
 	if time < 0 || is_absolute && time == 0 {
 		return; // Nothing to do
 	}
 
 	if !is_absolute && time == 0 {
+		thread.set_status(ThreadStatus::Parked);
+
 		std::thread::park(); // Indefinite
 		return;
 	}
@@ -534,6 +540,8 @@ extern "C" fn park(
 	} else {
 		Duration::from_nanos(time as u64)
 	};
+
+	thread.set_status(ThreadStatus::ParkedTimed);
 
 	std::thread::park_timeout(timeout);
 }

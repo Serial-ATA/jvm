@@ -1,3 +1,4 @@
+use crate::classes::java::lang::Thread::ThreadStatus;
 use crate::objects::instance::object::Object;
 use crate::thread::JavaThread;
 use crate::thread::exceptions::{Throws, throw};
@@ -108,7 +109,13 @@ impl Monitor {
 				return;
 			}
 
-			state = self.enter_cond.wait(state).unwrap();
+			state = thread.with_status(ThreadStatus::BlockedOnMonitorEnter, |_| {
+				while state.owner.is_some() {
+					state = self.enter_cond.wait(state).unwrap();
+				}
+
+				state
+			});
 		}
 
 		self.do_enter(thread, 1, &mut state);
@@ -182,11 +189,15 @@ impl Monitor {
 		// one of the following occurs:
 		state = match timeout {
 			// * The specified amount of real time has elapsed, more or less
-			Some(timeout) => self.wait_cond.wait_timeout(state, timeout).unwrap().0,
+			Some(timeout) => thread.with_status(ThreadStatus::InObjectWaitTimed, |_| {
+				self.wait_cond.wait_timeout(state, timeout).unwrap().0
+			}),
 			// * Some other thread invokes the `notify` method for this object and thread `T` happens
 			//   to be arbitrarily chosen as the thread to be awakened.
 			// * Some other thread invokes the `notifyAll` method for this object.
-			None => self.wait_cond.wait(state).unwrap(),
+			None => thread.with_status(ThreadStatus::InObjectWait, |_| {
+				self.wait_cond.wait(state).unwrap()
+			}),
 		};
 
 		// The thread `T` is then removed from the wait set for this object and re-enabled for thread

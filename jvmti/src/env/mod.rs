@@ -1,3 +1,5 @@
+pub mod thread;
+
 /// Safer wrapper around [`jvmti_sys::jvmtiEnv`]
 #[repr(transparent)]
 #[derive(Copy, Clone, PartialEq, Eq)]

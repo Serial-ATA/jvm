@@ -7,6 +7,7 @@ mod hash;
 pub mod pool;
 pub mod stack;
 
+use crate::classes::java::lang::Thread::ThreadStatus;
 use crate::interpreter::Interpreter;
 use crate::logging::info;
 use crate::native::jni::invocation_api::new_env;
@@ -24,6 +25,7 @@ use crate::thread::stack::{ThreadStack, ThreadStackHandle};
 use crate::{classes, enabled, globals, java_call};
 
 use std::cell::{Cell, UnsafeCell};
+use std::mem::DropGuard;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicIsize, AtomicPtr, AtomicU8, Ordering};
 use std::thread::JoinHandle;
@@ -221,6 +223,13 @@ impl JavaThread {
 	/// This is used in [`JavaThreadBuilder::finish()`], which is called from the
 	/// JNI `AttachCurrentThread`. The `main` thread does NOT ever call this.
 	pub(crate) fn start(&'static self) {
+		let obj = self.obj().expect("obj should exist");
+		classes::java::lang::Thread::set_eetop(
+			obj.extract_class(),
+			std::ptr::from_ref(self) as jni::sys::jlong,
+		);
+		self.set_status(ThreadStatus::Runnable);
+
 		let handle = std::thread::spawn(move || {
 			JavaThread::set_current_thread(self);
 
@@ -341,6 +350,43 @@ impl JavaThread {
 		}
 
 		classes::java::lang::String::extract(name.extract_class())
+	}
+
+	/// Set the thread status
+	///
+	/// See `java.lang.Thread$FieldHolder#threadStatus`
+	pub fn set_status(&self, status: ThreadStatus) {
+		let obj = self.obj().unwrap();
+		classes::java::lang::Thread::holder::set_threadStatus(
+			classes::java::lang::Thread::holder(obj.extract_class()).extract_class(),
+			status,
+		);
+	}
+
+	/// Get the thread status
+	///
+	/// See `java.lang.Thread$FieldHolder#threadStatus`
+	pub fn status(&self) -> ThreadStatus {
+		let obj = self.obj().unwrap();
+		classes::java::lang::Thread::holder::threadStatus(
+			classes::java::lang::Thread::holder(obj.extract_class()).extract_class(),
+		)
+	}
+
+	/// Run `f`, under the thread status `status`
+	///
+	/// This will update the `java.lang.Thread$FieldHolder#threadStatus` for the duration of `f`,
+	/// then restore the previous status.
+	pub fn with_status<F, T>(&self, status: ThreadStatus, f: F) -> T
+	where
+		F: FnOnce(&Self) -> T,
+	{
+		let _guard = DropGuard::new(self.status(), |old| {
+			self.set_status(old);
+		});
+
+		self.set_status(status);
+		f(self)
 	}
 
 	/// Get a reference to the `scopedValueCache`
