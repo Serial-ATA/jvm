@@ -15,6 +15,7 @@ use crate::options::flags::BooleanFlag;
 use crate::options::logging::LogOptionsBuilder;
 use crate::symbols::{Symbol, sym};
 
+use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::mem;
 use std::str::FromStr;
@@ -116,6 +117,36 @@ impl ModulePatches {
 	}
 }
 
+/// A counter for multi-value properties
+///
+/// Some properties (e.g., those in [`MODULE_OPTION_MAPPINGS`]) can be specified multiple times, but
+/// there isn't a way to specify an array of values to the JDK. Instead, we need to create multiple
+/// individually numbered properties.
+///
+/// For example, `--add-reads=foo --add-reads=bar` would map to `-Djdk.module.addreads.0=foo -Djdk.module.addreads.1=bar`.
+#[derive(Default)]
+struct NumberedProperties(HashMap<&'static str, usize>);
+
+impl NumberedProperties {
+	const MAX_PROPERTIES: usize = 1000;
+
+	/// Attempt to get the next property key for `prop`
+	fn next(&mut self, prop: &'static str) -> Result<String, OptionsError> {
+		let count = self.0.entry(prop).or_default();
+
+		let current = *count;
+		if current >= Self::MAX_PROPERTIES {
+			return Err(OptionsError::Generic(format!(
+				"Failed to create property {prop}.{current}"
+			)));
+		}
+
+		*count += 1;
+
+		Ok(format!("{prop}.{current}"))
+	}
+}
+
 #[derive(Default)]
 pub struct JvmOptions {
 	hooks: Hooks,
@@ -179,6 +210,8 @@ impl JvmOptions {
 
 		let mut module_patches = ModulePatches::default();
 
+		let mut property_counter = NumberedProperties::default();
+
 		let mut raw_args = Vec::with_capacity(init.nOptions as usize);
 
 		// First pass, parsing and handling the special cases
@@ -239,10 +272,8 @@ impl JvmOptions {
 					let _ = PREVIEW_ENABLED.set(true);
 				},
 				_ if let Some(target) = key.strip_prefix("--enable-final-field-mutation=") => {
-					system_props_guard.insert(
-						String::from("jdk.module.enable.final.field.mutation"),
-						target.to_string(),
-					);
+					let key = property_counter.next("jdk.module.enable.final.field.mutation")?;
+					system_props_guard.insert(key, target.to_string());
 				},
 				_ if let Some(behavior) = key.strip_prefix("--illegal-final-field-mutation=") => {
 					if !["allow", "warn", "debug", "deny"].contains(&behavior) {
@@ -283,14 +314,17 @@ impl JvmOptions {
 
 					module_patches.push(Symbol::intern(module), path)?;
 
-					system_props_guard.insert(String::from("jdk.module.patch"), val.to_string());
+					let key = property_counter.next("jdk.module.patch")?;
+					system_props_guard.insert(key, val.to_string());
 				},
 				_ if let Some(module_prop) = MODULE_OPTION_MAPPINGS
 					.iter()
 					.find_map(|(opt, prop)| (*opt == key).then_some(*prop)) =>
 				{
 					let val = opt_split.next().unwrap();
-					system_props_guard.insert(String::from(module_prop), String::from(val));
+
+					let key = property_counter.next(module_prop)?;
+					system_props_guard.insert(key, String::from(val));
 				},
 				// Assertions stuff
 				_ if ASSERTIONS_OPTIONS.contains(&key) => {
