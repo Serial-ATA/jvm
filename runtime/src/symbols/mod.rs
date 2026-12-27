@@ -357,7 +357,7 @@ vm_symbols::define_symbols! {
 	long_code: "J",
 	short_code: "S",
 	void_code: "V",
-	bool,
+	boolean,
 	byte,
 	char,
 	double,
