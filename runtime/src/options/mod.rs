@@ -260,6 +260,12 @@ impl JvmOptions {
 				_ if let Some(system_prop) = key.strip_prefix("-D") => {
 					let val = opt_split.next().unwrap();
 
+					if system_prop == "java.ext.dirs" {
+						return Err(OptionsError::Generic(format!(
+							"-Djava.ext.dirs={val} is not supported. Use -classpath instead."
+						)));
+					}
+
 					let key = String::from(system_prop);
 					let val = String::from(val);
 					system_props_guard.insert(key, val);

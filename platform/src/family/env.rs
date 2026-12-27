@@ -19,7 +19,6 @@ pub struct SystemPaths {
 	pub boot_library_path: PathBuf,
 	pub boot_class_path: PathBuf,
 	pub java_home: PathBuf,
-	pub extensions_dirs: String,
 }
 
 impl SystemPaths {
@@ -35,14 +34,12 @@ impl SystemPaths {
 				let java_home = java_home(&boot_library_path)?;
 
 				let boot_class_path = boot_class_path(&java_home)?;
-				let extensions_dirs = extensions_dirs(&java_home);
 
 				Some(SystemPaths {
 					libjvm_path,
 					boot_library_path,
 					boot_class_path,
 					java_home,
-					extensions_dirs,
 				})
 			})
 			.as_ref()
@@ -67,14 +64,12 @@ impl SystemPaths {
 
 				let boot_class_path =
 					boot_class_path(java_home).expect("incomplete `TEST_JAVA_HOME`");
-				let extensions_dirs = extensions_dirs(java_home);
 
 				Some(SystemPaths {
 					libjvm_path,
 					boot_library_path,
 					boot_class_path,
 					java_home: java_home.to_path_buf(),
-					extensions_dirs,
 				})
 			})
 			.as_ref()

@@ -7,7 +7,6 @@ use std::sync::LazyLock;
 use libc::{Dl_info, dladdr};
 
 pub const SYS_EXTENSIONS_DIR: &str = "/usr/java/packages";
-pub const EXTENSIONS_DIR: &str = "/lib/ext";
 pub const DEFAULT_LIBPATH: &str = "/usr/lib64:/lib64:/lib:/usr/lib";
 
 // In the Hotspot-style JAVA_HOME, the libjvm.so will be located at $JAVA_HOME/lib/<vm_variant>/libjvm.so
@@ -61,13 +60,6 @@ pub fn java_home(boot_library_path: &Path) -> Option<PathBuf> {
 	let java_home = boot_library_path.parent()?;
 
 	Some(java_home.to_path_buf())
-}
-
-pub fn extensions_dirs(java_home_path: &Path) -> String {
-	format!(
-		"{}{EXTENSIONS_DIR}:{SYS_EXTENSIONS_DIR}{EXTENSIONS_DIR}",
-		java_home_path.display()
-	)
 }
 
 pub fn page_size() -> usize {

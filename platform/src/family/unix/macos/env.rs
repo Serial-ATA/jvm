@@ -14,10 +14,6 @@ pub fn java_home(boot_library_path: &Path) -> Option<PathBuf> {
 	unimplemented!("macOS java.home loading");
 }
 
-pub fn extensions_dirs(java_home_path: &Path) -> String {
-	unimplemented!("macOS java.ext.dirs loading");
-}
-
 pub fn page_size() -> usize {
 	unimplemented!("macOS page size check");
 }
