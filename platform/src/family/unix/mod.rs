@@ -20,7 +20,6 @@ pub mod io;
 pub(super) mod libs;
 pub(crate) mod locale;
 pub mod mem;
-pub mod properties;
 pub(super) mod signals;
 pub mod time;
 

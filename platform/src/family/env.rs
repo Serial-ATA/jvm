@@ -1,6 +1,4 @@
-use crate::properties::FILE_SEPARATOR;
-
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::OnceLock;
 
 // Export family specific impls
@@ -75,15 +73,17 @@ impl SystemPaths {
 
 pub(crate) fn boot_class_path(java_home: &Path) -> Option<PathBuf> {
 	let jimage_path = format!(
-		"{}{FILE_SEPARATOR}lib{FILE_SEPARATOR}modules",
+		"{}{MAIN_SEPARATOR}lib{MAIN_SEPARATOR}modules",
 		java_home.display()
 	);
 	if Path::new(&jimage_path).exists() {
 		return Some(PathBuf::from(jimage_path));
 	}
 
-	let exploded_modules_path =
-		format!("{}{FILE_SEPARATOR}/modules/java.base", java_home.display());
+	let exploded_modules_path = format!(
+		"{}{MAIN_SEPARATOR}modules{MAIN_SEPARATOR}java.base",
+		java_home.display()
+	);
 	if Path::new(&exploded_modules_path).exists() {
 		return Some(PathBuf::from(exploded_modules_path));
 	}
