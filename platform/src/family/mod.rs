@@ -6,6 +6,7 @@ pub mod env;
 pub mod libs;
 pub mod mem;
 pub mod properties;
+pub mod thread;
 pub mod time;
 
 // `target_family` specific exports

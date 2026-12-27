@@ -24,4 +24,4 @@ pub mod properties;
 pub(super) mod signals;
 pub mod time;
 
-pub use imp::{containers, env};
+pub use imp::{containers, env, thread};

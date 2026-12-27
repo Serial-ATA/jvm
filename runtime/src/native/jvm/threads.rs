@@ -144,8 +144,23 @@ pub extern "C" fn JVM_CreateThreadSnapshot(_env: JniEnv, _thread: JObject) -> JO
 }
 
 #[jni_call]
-pub extern "C" fn JVM_SetNativeThreadName(_env: JniEnv, _thread: JObject, _name: JString) {
-	todo!()
+pub extern "C" fn JVM_SetNativeThreadName(env: JniEnv, thread_obj: JObject, name: JString) {
+	let thread = unsafe { env.thread() };
+
+	let Some(thread_obj) = (unsafe { thread_obj.to_reference() }) else {
+		throw!(thread, NullPointerException);
+	};
+
+	let Some(name) = (unsafe { name.to_reference() }) else {
+		throw!(thread, NullPointerException);
+	};
+
+	if thread.obj().is_none_or(|obj| obj != thread_obj) {
+		return;
+	}
+
+	let name = classes::java::lang::String::extract(name);
+	platform::thread::rename(&name);
 }
 
 #[jni_call]
