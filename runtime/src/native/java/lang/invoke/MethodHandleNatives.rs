@@ -324,10 +324,31 @@ fn init_member_name(member_name: ClassInstanceRef, member: FieldOrMethod) {
 	let vmindex;
 	let class;
 	match member {
-		FieldOrMethod::Field(_) => {
+		FieldOrMethod::Field(field) => {
+			flags |= MN_IS_FIELD;
+			flags |= jint::from(field.access_flags.as_u2());
+
+			if field.is_trusted_final() {
+				flags |= MN_TRUSTED_FINAL;
+			}
+
+			let ref_kind = if field.is_static() {
+				ReferenceKind::GetStatic
+			} else {
+				ReferenceKind::GetField
+			};
+			flags |= (ref_kind as jint) << MN_REFERENCE_KIND_SHIFT;
+
+			let name = classes::java::lang::String::new(field.name);
+			classes::java::lang::invoke::MemberName::set_name(member_name, Reference::class(name));
+
+			let ty = classes::java::lang::String::new(field.descriptor_sym);
+			classes::java::lang::invoke::MemberName::set_type(member_name, Reference::class(ty));
+
 			// Not applicable for fields.
 			resolved_method = Reference::null();
-			todo!()
+			vmindex = field.offset() as jlong;
+			class = field.class.mirror();
 		},
 		FieldOrMethod::Method(method) => {
 			flags |= jint::from(method.access_flags.as_u2());
@@ -359,14 +380,14 @@ fn init_member_name(member_name: ClassInstanceRef, member: FieldOrMethod) {
 				.vtable()
 				.iter()
 				.position(|m| m == method)
-				.expect("method must exist in vtable");
+				.expect("method must exist in vtable") as jlong;
 			class = method.class().mirror();
 		},
 	}
 
 	classes::java::lang::invoke::MemberName::set_flags(member_name, flags);
 	classes::java::lang::invoke::MemberName::set_method(member_name, resolved_method);
-	classes::java::lang::invoke::MemberName::set_vmindex(member_name, vmindex as jlong);
+	classes::java::lang::invoke::MemberName::set_vmindex(member_name, vmindex);
 	classes::java::lang::invoke::MemberName::set_clazz(member_name, Reference::mirror(class));
 }
 
@@ -392,7 +413,14 @@ extern "C" fn init(
 	let target = ref_.extract_class();
 	let target_class = target.class();
 	if target_class == globals::classes::java_lang_reflect_Field() {
-		todo!();
+		let class = classes::java::lang::reflect::Field::clazz(target);
+		let slot = classes::java::lang::reflect::Field::slot(target);
+
+		let Some(field) = class.target_class().fields().nth(slot as usize) else {
+			throw!(thread, InternalError, "target field does not exist");
+		};
+
+		init_member_name(self_.extract_class(), FieldOrMethod::Field(field))
 	}
 
 	if target_class == globals::classes::java_lang_reflect_Method() {
