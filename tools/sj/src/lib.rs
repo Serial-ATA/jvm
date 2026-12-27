@@ -101,7 +101,13 @@ fn main(args: cli::Args) -> Result<i32> {
 
 	let assumed_java_home = java_home();
 
-	let (vm, env) = native::init_java_vm(assumed_java_home, args.options)?;
+	let (vm, env) = match native::init_java_vm(assumed_java_home, args.options) {
+		Ok(val) => val,
+		Err(e) => {
+			eprintln!("Error: Could not create the Java Virtual Machine.");
+			return Err(e);
+		},
+	};
 
 	let launcher_helper = handle_error!((vm) native::LauncherHelper::new(env));
 
