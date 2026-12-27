@@ -47,7 +47,7 @@ impl SystemPaths {
 	/// Much less platform-specific code, since we're work with a well-known dist in `build/`
 	#[cfg(feature = "test")]
 	pub fn init() -> Option<&'static Self> {
-		use crate::{JNI_LIB_PREFIX, JNI_LIB_SUFFIX};
+		use crate::libs::{JNI_LIB_PREFIX, JNI_LIB_SUFFIX};
 
 		SYSTEM_PATHS
 			.get_or_init(|| {
