@@ -29,8 +29,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use byte_slice_cast::AsSliceOf;
 use classfile::accessflags::ClassAccessFlags;
-use classfile::attribute::RuntimeVisibleAnnotations;
 use classfile::attribute::resolved::ResolvedBootstrapMethod;
+use classfile::attribute::{InnerClass, RuntimeVisibleAnnotations};
 use classfile::constant_pool::types::raw as raw_types;
 use classfile::{ClassFile, FieldType, MethodInfo};
 use common::box_slice;
@@ -110,11 +110,12 @@ pub struct EnclosingMethodInfo {
 	pub method: Option<&'static Method>,
 }
 
+/// Wrapper around [`InnerClass`], with pre-interned name symbols
 pub struct InnerClassInfo {
 	pub inner_class: Symbol,
 	pub outer_class: Option<Symbol>,
 	pub inner_class_name: Option<Symbol>,
-	pub inner_class_access_flags: u2,
+	pub raw: InnerClass,
 }
 
 // TODO: Make more fields private
@@ -125,7 +126,7 @@ pub struct ClassDescriptor {
 	pub source_file_index: Option<u2>,
 	pub constant_pool: ConstantPool,
 	pub enclosing_method: Option<EnclosingMethodInfo>,
-	inner_classes: Option<Vec<InnerClassInfo>>,
+	inner_classes: Option<Box<[InnerClassInfo]>>,
 	pub is_record: bool,
 }
 
@@ -713,7 +714,7 @@ impl Class {
 		if let Some(inner_classes) = self.unwrap_class_instance().inner_classes() {
 			for inner_class in inner_classes {
 				if inner_class.inner_class_name == Some(self.name()) {
-					access_flags = inner_class.inner_class_access_flags;
+					access_flags = inner_class.raw.inner_class_access_flags;
 				}
 			}
 		}
@@ -875,21 +876,23 @@ impl Class {
 			Some(inner_classes) => {
 				let mut classes = Vec::with_capacity(inner_classes.len());
 				for class in inner_classes {
-					let Ok(class) = class else {
+					let Ok(inner_class_attr) = class else {
 						throw!(@DEFER ClassFormatError, "Unable to resolve InnerClasses attribute in class file {name}");
 					};
 
 					classes.push(InnerClassInfo {
-						inner_class: Symbol::intern(&*class.inner_class.name),
-						outer_class: class.outer_class.map(|oc| Symbol::intern(&*oc.name)),
-						inner_class_name: class
+						inner_class: Symbol::intern(&*inner_class_attr.inner_class.name),
+						outer_class: inner_class_attr
+							.outer_class
+							.map(|oc| Symbol::intern(&*oc.name)),
+						inner_class_name: inner_class_attr
 							.inner_name
 							.map(|inner_name| Symbol::intern(&*inner_name)),
-						inner_class_access_flags: class.access_flags,
+						raw: inner_class_attr.raw,
 					})
 				}
 
-				Some(classes)
+				Some(classes.into_boxed_slice())
 			},
 			None => None,
 		};

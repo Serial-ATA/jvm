@@ -3,6 +3,7 @@ use crate::attribute::{AttributeTag, AttributeType, InnerClass, InnerClasses};
 use crate::error::Result;
 
 use std::io::Read;
+use std::num::NonZero;
 
 use common::traits::JavaReadExt;
 
@@ -20,8 +21,8 @@ where
 	for _ in 0..number_of_classes {
 		classes.push(InnerClass {
 			inner_class_info_index: reader.read_u2()?,
-			outer_class_info_index: reader.read_u2()?,
-			inner_name_index: reader.read_u2()?,
+			outer_class_info_index: NonZero::new(reader.read_u2()?),
+			inner_name_index: NonZero::new(reader.read_u2()?),
 			inner_class_access_flags: reader.read_u2()?,
 		})
 	}

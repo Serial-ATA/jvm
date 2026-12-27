@@ -228,7 +228,7 @@ impl MirrorInstance {
 					.is_some_and(|name| name == target.name())
 				{
 					// Dealing with a member class
-					modifiers = inner_class.inner_class_access_flags;
+					modifiers = inner_class.raw.inner_class_access_flags;
 					break;
 				}
 			}

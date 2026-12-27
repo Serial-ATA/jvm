@@ -4,6 +4,7 @@ use crate::constant_pool::ConstantPool;
 use crate::error::ClassFileParseError;
 
 use std::io::Read;
+use std::num::NonZero;
 
 use common::box_slice;
 use common::int_types::{u1, u2};
@@ -539,11 +540,11 @@ pub enum VerificationTypeInfo {
 }
 
 // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-4.html#jvms-4.7.6
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Copy, Clone, PartialEq)]
 pub struct InnerClass {
 	pub inner_class_info_index: u2,
-	pub outer_class_info_index: u2,
-	pub inner_name_index: u2,
+	pub outer_class_info_index: Option<NonZero<u2>>,
+	pub inner_name_index: Option<NonZero<u2>>,
 	pub inner_class_access_flags: u2,
 }
 

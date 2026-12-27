@@ -239,37 +239,33 @@ pub struct ResolvedInnerClass<'a> {
 	pub outer_class: Option<<types::raw::RawClassName as types::CpEntry<'a>>::Entry>,
 	pub inner_name: Option<<types::raw::RawConstantUtf8 as types::CpEntry<'a>>::Entry>,
 	pub access_flags: u2,
+	pub raw: InnerClass,
 }
 
 impl<'a> ResolvedInnerClass<'a> {
 	pub(crate) fn resolve_from(
-		raw: &InnerClass,
+		raw: InnerClass,
 		constant_pool: &'a ConstantPool,
 	) -> Result<Self, ConstantPoolEntryError> {
 		let inner_class =
 			constant_pool.get::<types::raw::RawClassName>(raw.inner_class_info_index)?;
 
-		let outer_class;
-		if raw.outer_class_info_index == 0 {
-			outer_class = None;
-		} else {
-			outer_class =
-				Some(constant_pool.get::<types::raw::RawClassName>(raw.outer_class_info_index)?);
-		}
+		let outer_class = match raw.outer_class_info_index {
+			Some(index) => Some(constant_pool.get::<types::raw::RawClassName>(index.get())?),
+			None => None,
+		};
 
-		let inner_name;
-		if raw.inner_name_index == 0 {
-			inner_name = None;
-		} else {
-			inner_name =
-				Some(constant_pool.get::<types::raw::RawConstantUtf8>(raw.inner_name_index)?);
-		}
+		let inner_name = match raw.inner_name_index {
+			Some(index) => Some(constant_pool.get::<types::raw::RawConstantUtf8>(index.get())?),
+			None => None,
+		};
 
 		Ok(Self {
 			inner_class,
 			outer_class,
 			inner_name,
 			access_flags: raw.inner_class_access_flags,
+			raw,
 		})
 	}
 }

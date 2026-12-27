@@ -111,9 +111,13 @@ impl ClassFile {
 				continue;
 			};
 
-			let iter = inner_classes.classes.iter().map(move |inner_class| {
-				ResolvedInnerClass::resolve_from(inner_class, &self.constant_pool)
-			});
+			let iter = inner_classes
+				.classes
+				.iter()
+				.copied()
+				.map(move |inner_class| {
+					ResolvedInnerClass::resolve_from(inner_class, &self.constant_pool)
+				});
 
 			return Some(iter);
 		}

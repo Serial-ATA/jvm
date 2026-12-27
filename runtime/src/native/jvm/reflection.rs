@@ -11,6 +11,7 @@ use crate::objects::instance::mirror::MirrorInstanceRef;
 use crate::objects::method::Method;
 use crate::objects::reference::Reference;
 use crate::symbols::{Symbol, sym};
+use crate::thread::JavaThread;
 use crate::thread::exceptions::{Throws, handle_exception, throw, throw_with_ret};
 use crate::{classes, globals};
 
@@ -486,8 +487,73 @@ pub extern "C" fn JVM_FindScopedValueBindings(_env: JniEnv, _class: JClass) -> J
 }
 
 #[jni_call]
-pub extern "C" fn JVM_GetDeclaredClasses(_env: JniEnv, _class: JClass) -> JObjectArray {
-	todo!()
+pub extern "C" fn JVM_GetDeclaredClasses(env: JniEnv, class: JClass) -> JObjectArray {
+	fn empty_array(thread: &'static JavaThread) -> JObjectArray {
+		if thread.has_pending_exception() {
+			return JObjectArray::null();
+		}
+
+		// For any other invalid call case, the docs say:
+		//
+		// > This method returns an array of length 0 if the class declares no classes or interfaces
+		// > as members, or if this {@code Class} object represents a primitive type, an array
+		// > class, or void.
+		let ret = handle_exception!(
+			JObjectArray::null(),
+			thread,
+			ObjectArrayInstance::new(0, globals::classes::java_lang_Class())
+		);
+		thread.jni_refs().allocate_wrapped(ret)
+	}
+
+	let thread = unsafe { env.thread() };
+
+	let this = unsafe { class.to_reference() }.expect("invalid class reference");
+	let Some(mirror) = handle_exception!(empty_array(thread), thread, ensure_class_mirror(this))
+	else {
+		return empty_array(thread);
+	};
+
+	let target_class = mirror.target_class();
+	let target_class_descriptor = target_class.unwrap_class_instance();
+	let Some(inner_classes) = target_class_descriptor.inner_classes() else {
+		// No InnerClasses attribute
+		return empty_array(thread);
+	};
+
+	let mut members = Vec::new();
+
+	for info in inner_classes {
+		let Some(outer_class_info_index) = info.raw.outer_class_info_index else {
+			continue;
+		};
+
+		let outer_class = handle_exception!(
+			JObjectArray::null(),
+			thread,
+			target_class
+				.constant_pool()
+				.unwrap()
+				.get::<cp_types::Class>(outer_class_info_index.get())
+		);
+
+		members.push(outer_class.mirror());
+	}
+
+	let ret = handle_exception!(
+		JObjectArray::null(),
+		thread,
+		ObjectArrayInstance::new(members.len() as jint, globals::classes::java_lang_Class())
+	);
+
+	for (index, member) in members.into_iter().enumerate() {
+		// SAFETY: `index` is guaranteed to be within bounds
+		unsafe {
+			ret.store_unchecked(index, Reference::mirror(member));
+		}
+	}
+
+	thread.jni_refs().allocate_wrapped(ret)
 }
 
 #[jni_call]
@@ -506,16 +572,21 @@ pub extern "C" fn JVM_GetDeclaringClass(env: JniEnv, class: JClass) -> JClass {
 		return JClass::null();
 	};
 
+	let constant_pool = target_class.constant_pool().unwrap();
+
 	let mut declaring_class = Reference::null();
 	for inner_class in inner_classes {
 		if inner_class.inner_class != target_class.name() {
 			continue;
 		}
 
-		match inner_class.outer_class {
+		match inner_class.raw.outer_class_info_index {
 			Some(outer) => {
-				let outer: ClassPtr =
-					handle_exception!(JClass::null(), thread, target_class.loader().load(outer));
+				let outer = handle_exception!(
+					JClass::null(),
+					thread,
+					constant_pool.get::<cp_types::Class>(outer.get())
+				);
 
 				if outer.is_array() {
 					throw_with_ret!(JClass::null(), thread, IncompatibleClassChangeError);
