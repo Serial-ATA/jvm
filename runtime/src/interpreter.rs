@@ -2,7 +2,6 @@
 
 use crate::dynamic::var_handle;
 use crate::native::java::lang::invoke::MethodHandle;
-use crate::native::jvm::strings::StringInterner;
 use crate::objects::class::{Class, ClassInitializationState};
 use crate::objects::constant_pool::cp_types::{self, Entry, MethodEntry};
 use crate::objects::field::Field;
@@ -884,8 +883,7 @@ impl Interpreter {
             // Otherwise, if the run-time constant pool entry is a string constant, that is,
             // a reference to an instance of class String, then value, a reference to that instance, is pushed onto the operand stack.
             Entry::String(string) => {
-                let interned_string = StringInterner::intern(string);
-                frame.push_reference(Reference::class(interned_string));
+                frame.push_reference(Reference::class(string));
             },
 
             // Otherwise, if the run-time constant pool entry is a symbolic reference to a class or interface,

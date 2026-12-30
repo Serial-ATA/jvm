@@ -143,7 +143,7 @@ pub extern "C" fn JVM_FindClassFromBootLoader(env: JniEnv, name: *const c_char) 
 	let thread = unsafe { env.thread() };
 
 	let name_c = unsafe { CStr::from_ptr(name) };
-	let name = unicode::decode(name_c.to_bytes()).unwrap();
+	let name = unicode::decode_to_string(name_c.to_bytes()).unwrap();
 
 	match ClassLoader::bootstrap().load(Symbol::intern(name)) {
 		Throws::Ok(class) => thread.jni_refs().allocate_wrapped(class),
@@ -166,7 +166,7 @@ pub extern "C" fn JVM_FindClassFromLoader(
 	}
 
 	let name_c = unsafe { CStr::from_ptr(name) };
-	let Ok(binary_name) = unicode::decode(name_c.to_bytes()) else {
+	let Ok(binary_name) = unicode::decode_to_string(name_c.to_bytes()) else {
 		throw_with_ret!(JClass::null(), thread, IllegalArgumentException);
 	};
 
@@ -359,7 +359,7 @@ pub extern "C" fn JVM_DefineClassWithSource(
 		todo!()
 	} else {
 		let external_name_c = unsafe { CStr::from_ptr(name) };
-		let external_name = unicode::decode(external_name_c.to_bytes()).unwrap();
+		let external_name = unicode::decode_to_string(external_name_c.to_bytes()).unwrap();
 		let internal_name = external_name.replace('.', "/");
 		name_sym = Symbol::intern(internal_name);
 	}
@@ -371,7 +371,7 @@ pub extern "C" fn JVM_DefineClassWithSource(
 		source_str = None;
 	} else {
 		let source_c = unsafe { CStr::from_ptr(source) };
-		source_str = unicode::decode(source_c.to_bytes()).ok(); // TODO: maybe panic?
+		source_str = unicode::decode_to_string(source_c.to_bytes()).ok(); // TODO: maybe panic?
 	}
 
 	// Not a thing in defineClass1

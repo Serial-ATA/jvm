@@ -6,6 +6,7 @@ use crate::objects::class::ClassPtr;
 use crate::objects::constant_pool::ConstantPool;
 use crate::objects::field::Field;
 use crate::objects::instance::array::{Array, ObjectArrayInstance};
+use crate::objects::instance::class::ClassInstanceRef;
 use crate::objects::method::Method;
 use crate::objects::reference::Reference;
 use crate::symbols::{Symbol, sym};
@@ -252,7 +253,7 @@ impl EntryType for ConstantUtf8 {
 		_: u2,
 		value: <Self::RawEntryType as CpEntry<'_>>::Entry,
 	) -> Throws<ResolvedEntry> {
-		match unicode::decode(&value) {
+		match unicode::decode_to_string(&value) {
 			Ok(value) => {
 				let utf8 = Symbol::intern(&*value);
 				Throws::Ok(ResolvedEntry {
@@ -367,8 +368,8 @@ impl EntryType for InvokeDynamic {
 					r = Reference::mirror(cp.get::<Class>(arg.index)?.mirror());
 				},
 				LoadableConstantPoolValueInner::String(_) => {
-					let sym = cp.get::<String>(arg.index)?;
-					r = Reference::class(StringInterner::intern(sym));
+					let string = cp.get::<String>(arg.index)?;
+					r = Reference::class(string);
 				},
 				LoadableConstantPoolValueInner::MethodHandle(_) => {
 					r = cp.get::<MethodHandle>(arg.index)?;
@@ -689,7 +690,7 @@ impl EntryType for MethodRef {
 pub struct String;
 
 impl EntryType for String {
-	type Resolved = Symbol;
+	type Resolved = ClassInstanceRef;
 	type RawEntryType = raw_types::RawString;
 
 	#[inline]
@@ -710,7 +711,7 @@ impl EntryType for String {
 	) -> Throws<ResolvedEntry> {
 		match unicode::decode(&value) {
 			Ok(value) => {
-				let string = Symbol::intern(&*value);
+				let string = StringInterner::intern(value.as_slice());
 				Throws::Ok(ResolvedEntry { string })
 			},
 			Err(_) => Throws::Exception(Exception::with_message(

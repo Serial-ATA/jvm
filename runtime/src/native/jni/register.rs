@@ -37,8 +37,8 @@ pub unsafe extern "system" fn RegisterNatives(
 		let signature_c = unsafe { CStr::from_ptr(raw_method.signature) };
 
 		let (Ok(name), Ok(signature)) = (
-			unicode::decode(name_c.to_bytes()),
-			unicode::decode(signature_c.to_bytes()),
+			unicode::decode_to_string(name_c.to_bytes()),
+			unicode::decode_to_string(signature_c.to_bytes()),
 		) else {
 			return JNI_ERR;
 		};

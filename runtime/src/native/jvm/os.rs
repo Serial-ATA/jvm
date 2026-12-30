@@ -75,7 +75,7 @@ pub extern "C" fn JVM_RaiseSignal(_signal: jint) -> jboolean {
 #[jni_call(no_env, no_strict_types)]
 pub extern "C" fn JVM_FindSignal(name: *const c_char) -> jint {
 	let name_c = unsafe { CStr::from_ptr(name) };
-	let Ok(name_utf8) = unicode::decode(name_c.to_bytes()) else {
+	let Ok(name_utf8) = unicode::decode_to_string(name_c.to_bytes()) else {
 		return -1;
 	};
 

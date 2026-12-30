@@ -50,7 +50,7 @@ impl JniString {
 
 	/// Get the underlying string as a UTF-8 string
 	pub fn as_str(&self) -> Cow<'_, str> {
-		unicode::decode(self.inner.as_bytes())
+		unicode::decode_to_string(self.inner.as_bytes())
 			.expect("somehow created an invalid modified UTF-8 string")
 	}
 

@@ -80,8 +80,8 @@ impl RawSymbolExt for Symbol {
 		assert!(!s.is_null());
 
 		let c = unsafe { CStr::from_ptr(s) };
-		let decoded =
-			unicode::decode(c.to_bytes()).expect("expected a valid modified UTF-8 string");
+		let decoded = unicode::decode_to_string(c.to_bytes())
+			.expect("expected a valid modified UTF-8 string");
 		Symbol::intern(decoded)
 	}
 }

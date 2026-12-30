@@ -31,7 +31,7 @@ impl ResolvedAnnotation {
 			.collect::<Result<Vec<_>, _>>()?;
 
 		Ok(Self {
-			name: unicode::decode(&name)?.to_string(),
+			name: unicode::decode_to_string(&name)?.to_string(),
 			element_value_pairs,
 		})
 	}
@@ -52,7 +52,7 @@ impl ResolvedElementValuePair {
 		let value = ResolvedElementValue::resolve_from(&raw_value_pair.value, constant_pool)?;
 
 		Ok(Self {
-			element_name: unicode::decode(&element_name)?.to_string(),
+			element_name: unicode::decode_to_string(&element_name)?.to_string(),
 			value,
 		})
 	}
@@ -115,7 +115,8 @@ impl ResolvedElementValue {
 
 			ElementValueType::String { const_value_index } => {
 				let raw = constant_pool.get::<types::raw::RawConstantUtf8>(*const_value_index)?;
-				value = ResolvedElementValueType::String(unicode::decode(&raw)?.to_string());
+				value =
+					ResolvedElementValueType::String(unicode::decode_to_string(&raw)?.to_string());
 			},
 			ElementValueType::Enum {
 				type_name_index,
@@ -126,8 +127,8 @@ impl ResolvedElementValue {
 				let const_value =
 					constant_pool.get::<types::raw::RawConstantUtf8>(*const_value_index)?;
 				value = ResolvedElementValueType::Enum {
-					type_name: unicode::decode(&type_name)?.to_string(),
-					const_value: unicode::decode(&const_value)?.to_string(),
+					type_name: unicode::decode_to_string(&type_name)?.to_string(),
+					const_value: unicode::decode_to_string(&const_value)?.to_string(),
 				};
 			},
 			ElementValueType::Class { class_info_index } => {

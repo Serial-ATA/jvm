@@ -73,7 +73,7 @@ pub unsafe extern "system" fn NewStringUTF(env: *mut JNIEnv, utf: *const c_char)
 	// SAFETY: c_char is always 8 bits
 	let utf = unsafe { slice::from_raw_parts(utf.cast::<u8>(), len) };
 
-	let Ok(utf_8) = unicode::decode(utf) else {
+	let Ok(utf_8) = unicode::decode_to_string(utf) else {
 		// I guess this is the best we can do?
 		return ptr::null_mut();
 	};

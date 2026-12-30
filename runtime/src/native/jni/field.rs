@@ -27,10 +27,10 @@ fn find_field(
 	let name_c = unsafe { CStr::from_ptr(name) };
 	let sig_c = unsafe { CStr::from_ptr(sig) };
 
-	let Ok(name) = unicode::decode(name_c.to_bytes()) else {
+	let Ok(name) = unicode::decode_to_string(name_c.to_bytes()) else {
 		return Throws::Ok(std::ptr::null_mut());
 	};
-	let Ok(sig) = unicode::decode(sig_c.to_bytes()) else {
+	let Ok(sig) = unicode::decode_to_string(sig_c.to_bytes()) else {
 		return Throws::Ok(std::ptr::null_mut());
 	};
 

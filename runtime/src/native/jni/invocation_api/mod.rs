@@ -245,7 +245,8 @@ fn attach_current_thread_impl(
 		};
 
 		if !args.name.is_null() {
-			let Ok(name_utf8) = unicode::decode(unsafe { CStr::from_ptr(args.name) }.to_bytes())
+			let Ok(name_utf8) =
+				unicode::decode_to_string(unsafe { CStr::from_ptr(args.name) }.to_bytes())
 			else {
 				return Err(JNI_EINVAL);
 			};

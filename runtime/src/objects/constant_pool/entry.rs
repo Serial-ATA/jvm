@@ -2,6 +2,7 @@ use super::cp_types;
 use crate::objects::class::ClassPtr;
 use crate::objects::constant_pool::cp_types::{InvokeDynamicEntry, MethodEntry};
 use crate::objects::field::Field;
+use crate::objects::instance::class::ClassInstanceRef;
 use crate::objects::reference::Reference;
 use crate::symbols::Symbol;
 use crate::thread::exceptions::{Exception, Throws};
@@ -26,7 +27,7 @@ pub union ResolvedEntry {
 	pub invoke_dynamic: InvokeDynamicEntry,
 	pub method_ref: MethodEntry,
 	pub method_handle: Reference,
-	pub string: Symbol,
+	pub string: ClassInstanceRef,
 }
 
 enum ConstantPoolEntryValue {

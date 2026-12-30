@@ -1,11 +1,10 @@
 use crate::classes;
+use crate::classes::java::lang::String::{IntoJavaStringInternable, JavaStringContent};
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::objects::instance::class::ClassInstanceRef;
 use crate::objects::reference::Reference;
-use crate::symbols::Symbol;
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::c_char;
 use std::sync::{LazyLock, RwLock};
@@ -121,101 +120,64 @@ fn java_string_eq(a: ClassInstanceRef, b: ClassInstanceRef) -> bool {
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Hash)]
 pub struct StringHash(i32);
 
-pub trait StringHashDerivable<T> {
-	fn string_hash(value: &T) -> StringHash;
-	fn equals_java_string(value: &T, instance: ClassInstanceRef) -> bool;
+fn hash_latin1(bytes: &[u1]) -> StringHash {
+	let mut h = 0_u32;
+	for &b in bytes {
+		h = (31_u32.wrapping_mul(h)).wrapping_add(u32::from(b));
+	}
+	StringHash(h as i32)
 }
 
-impl StringHashDerivable<String> for String {
-	fn string_hash(value: &String) -> StringHash {
-		<&str as StringHashDerivable<&str>>::string_hash(&value.as_str())
+fn hash_utf16(units: &[u2]) -> StringHash {
+	let mut h = 0_u32;
+	for &u in units {
+		h = (31_u32.wrapping_mul(h)).wrapping_add(u32::from(u));
 	}
-
-	fn equals_java_string(value: &String, instance: ClassInstanceRef) -> bool {
-		java_string_eq_str(instance, value.as_str())
-	}
+	StringHash(h as i32)
 }
-impl<'a> StringHashDerivable<&'a str> for &'a str {
-	fn string_hash(value: &Self) -> StringHash {
-		if value.is_ascii() {
-			return <&[u1] as StringHashDerivable<&[u1]>>::string_hash(&value.as_bytes());
-		}
 
-		let mut h = 0_u32;
-		for u in value.encode_utf16() {
-			h = (31_u32.wrapping_mul(h)).wrapping_add(u32::from(u));
-		}
-		StringHash(h as i32)
+fn hash_str(s: &str) -> StringHash {
+	if s.is_ascii() {
+		return hash_latin1(s.as_bytes());
 	}
 
-	fn equals_java_string(value: &Self, instance: ClassInstanceRef) -> bool {
-		java_string_eq_str(instance, value)
+	let mut h = 0_u32;
+	for u in s.encode_utf16() {
+		h = (31_u32.wrapping_mul(h)).wrapping_add(u32::from(u));
 	}
+	StringHash(h as i32)
 }
-impl<'a> StringHashDerivable<Cow<'a, str>> for Cow<'a, str> {
-	fn string_hash(value: &Cow<'a, str>) -> StringHash {
-		<&str as StringHashDerivable<&str>>::string_hash(&&**value)
-	}
 
-	fn equals_java_string(value: &Cow<'a, str>, instance: ClassInstanceRef) -> bool {
-		java_string_eq_str(instance, value)
-	}
-}
-impl<'a> StringHashDerivable<&'a [u1]> for &'a [u1] {
-	fn string_hash(value: &Self) -> StringHash {
-		let mut h = 0_u32;
-		for b in *value {
-			h = (31_u32.wrapping_mul(h)).wrapping_add(u32::from(*b));
-		}
-		StringHash(h as i32)
-	}
-
-	fn equals_java_string(value: &Self, instance: ClassInstanceRef) -> bool {
-		java_string_eq_latin1(instance, value)
-	}
-}
-impl<'a> StringHashDerivable<&'a [u2]> for &'a [u2] {
-	fn string_hash(value: &Self) -> StringHash {
-		let mut h = 0_u32;
-		for b in *value {
-			h = (31_u32.wrapping_mul(h)).wrapping_add(u32::from(*b));
-		}
-		StringHash(h as i32)
-	}
-
-	fn equals_java_string(value: &Self, instance: ClassInstanceRef) -> bool {
-		java_string_eq_utf16(instance, value)
+fn hash_content(content: JavaStringContent<'_>) -> StringHash {
+	match content {
+		JavaStringContent::Utf8(s) => hash_str(s),
+		JavaStringContent::Utf16(units) => hash_utf16(units),
 	}
 }
 
-impl StringHashDerivable<Symbol> for Symbol {
-	fn string_hash(value: &Self) -> StringHash {
-		<&str as StringHashDerivable<&str>>::string_hash(&value.as_str())
-	}
-
-	fn equals_java_string(value: &Self, instance: ClassInstanceRef) -> bool {
-		java_string_eq_str(instance, value.as_str())
+fn java_string_eq_content(instance: ClassInstanceRef, content: JavaStringContent<'_>) -> bool {
+	match content {
+		JavaStringContent::Utf8(s) => java_string_eq_str(instance, s),
+		JavaStringContent::Utf16(units) => java_string_eq_utf16(instance, units),
 	}
 }
 
-pub struct StringInterner<T>(T);
+pub struct StringInterner;
 
-impl<T> StringInterner<T>
-where
-	T: StringHashDerivable<T>,
-	T: Into<Symbol>,
-{
-	pub fn intern(string: T) -> ClassInstanceRef {
-		let hash = <T as StringHashDerivable<T>>::string_hash(&string);
+impl StringInterner {
+	/// Intern a string into a `java.lang.String` instance
+	pub fn intern<T>(string: T) -> ClassInstanceRef
+	where
+		T: IntoJavaStringInternable,
+	{
+		let content = string.as_content();
+		let hash = hash_content(content);
 
-		if let Some(entry) = lookup(hash, |entry| {
-			<T as StringHashDerivable<T>>::equals_java_string(&string, entry)
-		}) {
+		if let Some(entry) = lookup(hash, |entry| java_string_eq_content(entry, content)) {
 			return entry;
 		}
 
-		let symbol: Symbol = string.into();
-		let string = classes::java::lang::String::new(symbol);
+		let string = classes::java::lang::String::new(string);
 		do_intern(hash, string)
 	}
 }
@@ -272,10 +234,8 @@ pub extern "C" fn JVM_InternString(env: JniEnv, string: JString) -> JString {
 		computed_hash = StringHash(0);
 	} else {
 		let hash = match coder {
-			LATIN1 => <&[u1] as StringHashDerivable<&[u1]>>::string_hash(&value_unsigned),
-			UTF16 => <&[u2] as StringHashDerivable<&[u2]>>::string_hash(
-				&value_unsigned.as_slice_of::<u2>().unwrap(),
-			),
+			LATIN1 => hash_latin1(value_unsigned),
+			UTF16 => hash_utf16(value_unsigned.as_slice_of::<u2>().unwrap()),
 			_ => panic!("Invalid string coder `{coder}`"),
 		};
 

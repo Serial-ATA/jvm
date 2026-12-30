@@ -184,33 +184,164 @@ pub fn encode(input: &str) -> Cow<'_, [u8]> {
 	Cow::from(ret)
 }
 
-/// Decode a Java modified UTF-8 string into a UTF-8 string
-///
-/// # Errors
-///
-/// Returns an error if the `input` is not a valid modified UTF-8 string, with a description as to why
-/// it is invalid.
-#[allow(clippy::missing_panics_doc)]
-pub fn decode(input: &[u8]) -> Result<Cow<'_, str>, Error> {
+#[inline]
+fn verify_continuation(b: u8, index: usize) -> Result<(), Error> {
+	if b & (!CONT_MASK) != 0b1000_0000 {
+		return Err(Error::ExpectedContinuation { found: b, index });
+	}
+
+	Ok(())
+}
+
+trait DecodeSink {
+	fn push_ascii(&mut self, b: u8);
+	fn push_null(&mut self);
+	fn push_2byte(&mut self, b: u8, next: u8);
+	fn push_3byte(&mut self, b: u8, next: u8, next2: u8);
+	fn push_surrogate(
+		&mut self,
+		input: &[u8],
+		i: &mut usize,
+		next: u8,
+		next2: u8,
+	) -> Result<(), Error>;
+}
+
+impl DecodeSink for String {
 	#[inline]
-	fn verify_contination(b: u8, index: usize) -> Result<(), Error> {
-		if b & (!CONT_MASK) != 0b1000_0000 {
-			return Err(Error::ExpectedContinuation { found: b, index });
+	fn push_ascii(&mut self, b: u8) {
+		self.push(b as char);
+	}
+
+	#[inline]
+	fn push_null(&mut self) {
+		self.push('\0');
+	}
+
+	#[inline]
+	fn push_2byte(&mut self, b: u8, next: u8) {
+		self.push(make_char(&[b, next]));
+	}
+
+	#[inline]
+	fn push_3byte(&mut self, b: u8, next: u8, next2: u8) {
+		self.push(make_char(&[b, next, next2]));
+	}
+
+	#[inline]
+	fn push_surrogate(
+		&mut self,
+		input: &[u8],
+		i: &mut usize,
+		next: u8,
+		next2: u8,
+	) -> Result<(), Error> {
+		if !(0xA0..=0xAF).contains(&next) {
+			return Err(Error::UnexpectedByte {
+				byte: next,
+				index: *i,
+				expected: None,
+			});
 		}
+
+		let Some(next3) = input.get(*i).copied() else {
+			return Err(Error::UnexpectedEnd);
+		};
+
+		if next3 != 0xED {
+			return Err(Error::UnexpectedByte {
+				byte: next3,
+				index: *i,
+				expected: Some(0xED),
+			});
+		}
+
+		*i += 1;
+
+		let Some(next4) = input.get(*i).copied() else {
+			return Err(Error::UnexpectedEnd);
+		};
+
+		verify_continuation(next4, *i)?;
+		*i += 1;
+
+		if !(0xB0..=0xBF).contains(&next4) {
+			return Err(Error::UnexpectedByte {
+				byte: next4,
+				index: *i,
+				expected: None,
+			});
+		}
+
+		let Some(next5) = input.get(*i).copied() else {
+			return Err(Error::UnexpectedEnd);
+		};
+
+		verify_continuation(next5, *i)?;
+		*i += 1;
+
+		let high = u32::from(mutf8_surrogate_to_utf16(next, next2));
+		let low = u32::from(mutf8_surrogate_to_utf16(next4, next5));
+
+		let c = 0x10000 + (high - 0xD800) * 0x400 + (low - 0xDC00);
+		assert!((0x10000..=0x0010_FFFF).contains(&c));
+
+		// SAFETY: We just verified that this is a valid UTF-8 surrogate pair
+		let v = unsafe { self.as_mut_vec() };
+		v.extend([
+			0b1111_0000u8 | ((c >> 18) & 0b111) as u8,
+			0b1000_0000 | ((c >> 12) & 0b11_1111) as u8,
+			0b1000_0000 | ((c >> 6) & 0b11_1111) as u8,
+			0b1000_0000 | (c & 0b11_1111) as u8,
+		]);
 
 		Ok(())
 	}
+}
 
-	if let Ok(s) = str::from_utf8(input) {
-		return Ok(Cow::Borrowed(s));
+impl DecodeSink for Vec<u16> {
+	#[inline]
+	fn push_ascii(&mut self, b: u8) {
+		self.push(u16::from(b));
 	}
 
-	let mut decoded = String::with_capacity(input.len());
+	#[inline]
+	fn push_null(&mut self) {
+		self.push(0);
+	}
 
+	#[inline]
+	fn push_2byte(&mut self, b: u8, next: u8) {
+		self.push((u16::from(b & 0b0001_1111) << 6) | u16::from(next & CONT_MASK));
+	}
+
+	#[inline]
+	fn push_3byte(&mut self, b: u8, next: u8, next2: u8) {
+		self.push(
+			(u16::from(b & 0b0000_1111) << 12)
+				| (u16::from(next & CONT_MASK) << 6)
+				| u16::from(next2 & CONT_MASK),
+		);
+	}
+
+	#[inline]
+	fn push_surrogate(
+		&mut self,
+		_input: &[u8],
+		_i: &mut usize,
+		next: u8,
+		next2: u8,
+	) -> Result<(), Error> {
+		self.push(mutf8_surrogate_to_utf16(next, next2));
+		Ok(())
+	}
+}
+
+fn decode_inner<S: DecodeSink>(input: &[u8], decoded: &mut S) -> Result<(), Error> {
 	let mut i = 0;
 	loop {
 		let Some(b) = input.get(i).copied() else {
-			return Ok(Cow::Owned(decoded));
+			return Ok(());
 		};
 
 		i += 1;
@@ -219,7 +350,7 @@ pub fn decode(input: &[u8]) -> Result<Cow<'_, str>, Error> {
 			0x00 => return Err(Error::ContainsNull(i)),
 
 			// ASCII, excluding null
-			0x01..=0x7F => decoded.push(b as char),
+			0x01..=0x7F => decoded.push_ascii(b),
 
 			// Handle nulls
 			0xC0 => {
@@ -227,7 +358,7 @@ pub fn decode(input: &[u8]) -> Result<Cow<'_, str>, Error> {
 					return Err(Error::UnexpectedEnd);
 				};
 
-				verify_contination(next, i)?;
+				verify_continuation(next, i)?;
 				i += 1;
 
 				if next != 0x80 {
@@ -238,7 +369,7 @@ pub fn decode(input: &[u8]) -> Result<Cow<'_, str>, Error> {
 					});
 				}
 
-				decoded.push('\0');
+				decoded.push_null();
 			},
 
 			b => {
@@ -247,81 +378,28 @@ pub fn decode(input: &[u8]) -> Result<Cow<'_, str>, Error> {
 					return Err(Error::UnexpectedEnd);
 				};
 
-				verify_contination(next, i)?;
+				verify_continuation(next, i)?;
 				i += 1;
 
 				match width {
 					2 => {
-						decoded.push(make_char(&[b, next]));
+						decoded.push_2byte(b, next);
 					},
 					3 => {
 						let Some(next2) = input.get(i).copied() else {
 							return Err(Error::UnexpectedEnd);
 						};
 
-						verify_contination(next2, i)?;
+						verify_continuation(next2, i)?;
 						i += 1;
 
 						match (b, next) {
 							// Valid UTF-8, nothing extra to do
 							(0xE0, 0xA0..=0xBF)
 							| (0xE1..=0xEC | 0xEE..=0xEF, 0x80..=0xBF)
-							| (0xED, 0x80..=0x9F) => decoded.push(make_char(&[b, next, next2])),
-							(0xED, 0xA0..=0xAF) => {
-								let Some(next3) = input.get(i).copied() else {
-									return Err(Error::UnexpectedEnd);
-								};
-
-								if next3 != 0xED {
-									return Err(Error::UnexpectedByte {
-										byte: next3,
-										index: i,
-										expected: Some(0xED),
-									});
-								}
-
-								i += 1;
-
-								let Some(next4) = input.get(i).copied() else {
-									return Err(Error::UnexpectedEnd);
-								};
-
-								verify_contination(next4, i)?;
-								i += 1;
-
-								if !(0xB0..=0xBF).contains(&next4) {
-									return Err(Error::UnexpectedByte {
-										byte: next4,
-										index: i,
-										expected: None,
-									});
-								}
-
-								let Some(next5) = input.get(i).copied() else {
-									return Err(Error::UnexpectedEnd);
-								};
-
-								verify_contination(next5, i)?;
-								i += 1;
-
-								let high = mutf8_surrogate_to_utf8(
-									(u16::from(next) << 8) | u16::from(next2),
-								);
-								let low = mutf8_surrogate_to_utf8(
-									(u16::from(next4) << 8) | u16::from(next5),
-								);
-
-								let c = 0x10000 + (high - 0xD800) * 0x400 + (low - 0xDC00);
-								assert!((0x10000..=0x0010_FFFF).contains(&c));
-
-								// SAFETY: We just verified that this is a valid UTF-8 surrogate pair
-								let v = unsafe { decoded.as_mut_vec() };
-								v.extend([
-									0b1111_0000u8 | ((c >> 18) & 0b111) as u8,
-									0b1000_0000 | ((c >> 12) & 0b11_1111) as u8,
-									0b1000_0000 | ((c >> 6) & 0b11_1111) as u8,
-									0b1000_0000 | (c & 0b11_1111) as u8,
-								])
+							| (0xED, 0x80..=0x9F) => decoded.push_3byte(b, next, next2),
+							(0xED, 0xA0..=0xBF) => {
+								decoded.push_surrogate(input, &mut i, next, next2)?;
 							},
 							_ => {
 								return Err(Error::UnexpectedByte {
@@ -345,17 +423,47 @@ pub fn decode(input: &[u8]) -> Result<Cow<'_, str>, Error> {
 	}
 }
 
+/// Decode a Java modified UTF-8 string into a UTF-8 string
+///
+/// # Errors
+///
+/// Returns an error if the `input` is not a valid modified UTF-8 string, with a description as to why
+/// it is invalid.
+#[allow(clippy::missing_panics_doc)]
+pub fn decode_to_string(input: &[u8]) -> Result<Cow<'_, str>, Error> {
+	if let Ok(s) = str::from_utf8(input) {
+		return Ok(Cow::Borrowed(s));
+	}
+
+	let mut decoded = String::with_capacity(input.len());
+	decode_inner(input, &mut decoded)?;
+	Ok(Cow::Owned(decoded))
+}
+
+/// Decode a Java modified UTF-8 string into a collection of UTF-16 codepoints
+///
+/// This is distinct from [`decode_to_string()`], as not all Java strings are representable as
+/// a UTF-8 [`str`].
+///
+/// # Errors
+///
+/// Returns an error if the `input` is not a valid modified UTF-8 string, with a description as to why
+/// it is invalid.
+pub fn decode(input: &[u8]) -> Result<Vec<u16>, Error> {
+	let mut decoded = Vec::with_capacity(input.len());
+	decode_inner(input, &mut decoded)?;
+	Ok(decoded)
+}
+
 fn make_char(bytes: &[u8]) -> char {
 	debug_assert!(!bytes.is_empty() && bytes.len() <= 4);
 	str::from_utf8(bytes).unwrap().chars().next().unwrap()
 }
 
-/// Converts a modified UTF-8 surrogate pair into a UTF-8 code point
+/// Converts a modified UTF-8 surrogate into a UTF-16 code unit
 #[inline]
-fn mutf8_surrogate_to_utf8(surrogate: u16) -> u32 {
-	0xD000u32
-		| u32::from((surrogate >> 8) & u16::from(CONT_MASK)) << 6
-		| u32::from(surrogate & u16::from(CONT_MASK))
+fn mutf8_surrogate_to_utf16(next: u8, next2: u8) -> u16 {
+	0xD000u16 | (u16::from(next & CONT_MASK) << 6) | u16::from(next2 & CONT_MASK)
 }
 
 // https://github.com/rust-lang/rust/blob/master/library/core/src/str/validations.rs#L254
@@ -399,8 +507,11 @@ mod tests {
 
 		assert_eq!(*encoded, *b"hello\xC0\x80world");
 
-		let decoded = decode(&encoded).unwrap();
+		let decoded = decode_to_string(&encoded).unwrap();
 		assert_eq!(decoded, s);
+
+		let decoded_utf16 = decode(&encoded).unwrap();
+		assert_eq!(decoded_utf16, s.encode_utf16().collect::<Vec<_>>());
 	}
 
 	#[test]
@@ -410,16 +521,22 @@ mod tests {
 
 		assert_eq!(*encoded, *b"hello\xE0\xA0\x80world");
 
-		let decoded = decode(&encoded).unwrap();
+		let decoded = decode_to_string(&encoded).unwrap();
 		assert_eq!(decoded, s);
+
+		let decoded_utf16 = decode(&encoded).unwrap();
+		assert_eq!(decoded_utf16, s.encode_utf16().collect::<Vec<_>>());
 	}
 
 	#[test]
 	fn with_null_and_three_byte() {
 		let s = "hello\0world\u{0800}";
 		let encoded = encode(s);
-		let decoded = decode(&encoded).unwrap();
+		let decoded = decode_to_string(&encoded).unwrap();
 		assert_eq!(decoded, s);
+
+		let decoded_utf16 = decode(&encoded).unwrap();
+		assert_eq!(decoded_utf16, s.encode_utf16().collect::<Vec<_>>());
 	}
 
 	#[test]
@@ -429,8 +546,21 @@ mod tests {
 
 		assert_eq!(*encoded, *b"hello\xED\xA0\x80\xED\xB0\x80world");
 
-		let decoded = decode(&encoded).unwrap();
-
+		let decoded = decode_to_string(&encoded).unwrap();
 		assert_eq!(decoded, s);
+
+		let decoded_utf16 = decode(&encoded).unwrap();
+		assert_eq!(decoded_utf16, s.encode_utf16().collect::<Vec<_>>());
+	}
+
+	#[test]
+	fn unpaired_surrogate() {
+		// "\uDC01\uFF21", unpaired low surrogate
+		let decoded = decode(&[0xED, 0xB0, 0x81, 0xEF, 0xBC, 0xA1]).unwrap();
+		assert_eq!(decoded, &[0xDC01, 0xFF21]);
+
+		// "\uD800a", unpaired high surrogate
+		let decoded = decode(&[0xED, 0xA0, 0x80, b'a']).unwrap();
+		assert_eq!(decoded, &[0xD800, u16::from(b'a')]);
 	}
 }

@@ -17,10 +17,14 @@ use classfile::FieldType;
 use instructions::Operand;
 use jni::sys::{jboolean, jbyte, jchar, jint};
 
-pub trait IntoJavaStringInternable: sealed::Sealed {
-	const IS_UTF8: bool;
+#[derive(Copy, Clone, Debug)]
+pub enum JavaStringContent<'a> {
+	Utf8(&'a str),
+	Utf16(&'a [u16]),
+}
 
-	fn byte_slice(&self) -> &[u8];
+pub trait IntoJavaStringInternable: sealed::Sealed {
+	fn as_content(&self) -> JavaStringContent<'_>;
 }
 
 mod sealed {
@@ -36,43 +40,32 @@ mod sealed {
 }
 
 impl IntoJavaStringInternable for Cow<'_, str> {
-	const IS_UTF8: bool = true;
-
-	fn byte_slice(&self) -> &[u8] {
-		self.as_bytes()
+	fn as_content(&self) -> JavaStringContent<'_> {
+		JavaStringContent::Utf8(self)
 	}
 }
 
 impl IntoJavaStringInternable for &str {
-	const IS_UTF8: bool = true;
-
-	fn byte_slice(&self) -> &[u8] {
-		self.as_bytes()
+	fn as_content(&self) -> JavaStringContent<'_> {
+		JavaStringContent::Utf8(self)
 	}
 }
 
 impl IntoJavaStringInternable for String {
-	const IS_UTF8: bool = true;
-
-	fn byte_slice(&self) -> &[u8] {
-		self.as_bytes()
+	fn as_content(&self) -> JavaStringContent<'_> {
+		JavaStringContent::Utf8(self)
 	}
 }
 
 impl IntoJavaStringInternable for Symbol {
-	// * All `Symbols` are valid UTF-8
-	const IS_UTF8: bool = true;
-
-	fn byte_slice(&self) -> &[u8] {
-		self.as_bytes()
+	fn as_content(&self) -> JavaStringContent<'_> {
+		JavaStringContent::Utf8(self.as_str())
 	}
 }
 
 impl IntoJavaStringInternable for &[u16] {
-	const IS_UTF8: bool = false;
-
-	fn byte_slice(&self) -> &[u8] {
-		bytemuck::cast_slice(self)
+	fn as_content(&self) -> JavaStringContent<'_> {
+		JavaStringContent::Utf16(self)
 	}
 }
 
@@ -83,37 +76,39 @@ pub fn new<T>(content: T) -> ClassInstanceRef
 where
 	T: IntoJavaStringInternable,
 {
-	fn inner(string: &[u8], is_utf8: bool) -> ClassInstanceRef {
-		let mut is_latin1 = false;
-		if is_utf8 && BooleanFlag::CompactStrings.get() {
-			is_latin1 = str_is_latin1(string);
-		}
-
-		let encoded_str;
-		if is_latin1 {
-			if string.is_ascii() {
-				let byte_slice: &[jbyte] = bytemuck::cast_slice(string);
-				encoded_str = Cow::Borrowed(byte_slice);
-			} else {
-				// SAFETY: `string` is valid UTF-8
-				let s: &str = unsafe { std::str::from_utf8_unchecked(string) };
-
-				// `string` is non-ASCII UTF-8, so we'll have to narrow it
-				let latin1_bytes = s.chars().map(|c| c as u8 as jbyte).collect::<Vec<jbyte>>();
-				encoded_str = Cow::Owned(latin1_bytes);
-			}
-		} else if is_utf8 {
-			// SAFETY: &[u8] and &str have the same layout
-			let string: &str = unsafe { std::mem::transmute(string) };
-			// TODO: More efficient conversion
-			let utf16_encoded_bytes = string.encode_utf16().collect::<Box<[u16]>>();
-			encoded_str = Cow::Owned(bytemuck::cast_slice(&utf16_encoded_bytes).to_vec())
-		} else {
-			// Otherwise, the source is a UTF-16 encoded string (hopefully)
-			assert_eq!(string.len() % 2, 0);
-			let byte_slice: &[jbyte] = bytemuck::cast_slice(string);
-			encoded_str = Cow::Borrowed(byte_slice);
-		}
+	fn inner(content: JavaStringContent<'_>) -> ClassInstanceRef {
+		let compact_strings = BooleanFlag::CompactStrings.get();
+		let (encoded_str, is_latin1): (Cow<'_, [jbyte]>, bool) = match content {
+			JavaStringContent::Utf8(s) => {
+				if compact_strings && str_is_latin1(s.as_bytes()) {
+					let encoded = if s.is_ascii() {
+						Cow::Borrowed(bytemuck::cast_slice(s.as_bytes()))
+					} else {
+						// `s` is non-ASCII Latin-1 UTF-8, so we'll have to narrow it
+						Cow::Owned(s.chars().map(|c| c as u8 as jbyte).collect::<Vec<jbyte>>())
+					};
+					(encoded, true)
+				} else {
+					// TODO: More efficient conversion
+					let utf16_encoded_bytes = s.encode_utf16().collect::<Box<[u16]>>();
+					(
+						Cow::Owned(bytemuck::cast_slice(&utf16_encoded_bytes).to_vec()),
+						false,
+					)
+				}
+			},
+			JavaStringContent::Utf16(units) => {
+				if compact_strings && units.iter().all(|&u| u <= 0xFF) {
+					let latin1_bytes = units
+						.iter()
+						.map(|&u| u as u8 as jbyte)
+						.collect::<Vec<jbyte>>();
+					(Cow::Owned(latin1_bytes), true)
+				} else {
+					(Cow::Borrowed(bytemuck::cast_slice(units)), false)
+				}
+			},
+		};
 
 		let new_java_string_instance = ClassInstance::new(globals::classes::java_lang_String());
 
@@ -133,8 +128,7 @@ where
 		new_java_string_instance
 	}
 
-	let string = content.byte_slice();
-	inner(string, T::IS_UTF8)
+	inner(content.as_content())
 }
 
 /// Create a new `java.lang.String` instance with the given hash

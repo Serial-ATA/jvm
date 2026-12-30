@@ -54,7 +54,7 @@ pub unsafe extern "system" fn ThrowNew(
 		// SAFETY: c_char is always 8 bits
 		let utf = unsafe { slice::from_raw_parts(msg.cast::<u8>(), len) };
 
-		if let Ok(utf_8) = unicode::decode(utf) {
+		if let Ok(utf_8) = unicode::decode_to_string(utf) {
 			message = Some(utf_8);
 		}
 	}

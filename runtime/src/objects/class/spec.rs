@@ -1,7 +1,6 @@
 use crate::globals::PRIMITIVE_TYPE_CODES;
 use crate::java_call;
 use crate::logging::info;
-use crate::native::jvm::strings::StringInterner;
 use crate::objects::class::{Class, ClassPtr};
 use crate::objects::constant_pool::cp_types;
 use crate::objects::field::Field;
@@ -533,11 +532,10 @@ impl Class {
 					mirror.put_field_value(field, value);
 				},
 				FieldType::Object(ref obj) if &**obj == b"java/lang/String" => {
-					let string = class_instance
+					let string_instance = class_instance
 						.constant_pool
 						.get::<cp_types::String>(constant_value_index)
 						.expect("string constants should always resolve");
-					let string_instance = StringInterner::intern(string);
 					let value = Operand::Reference(Reference::class(string_instance));
 					mirror.put_field_value(field, value);
 				},
