@@ -1,11 +1,13 @@
-use crate::{classes, globals};
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
+use crate::objects::instance::array::{Array, ObjectArrayInstance};
 use crate::objects::monitor::MonitorMap;
-use crate::thread::exceptions::{handle_exception, throw, throw_with_ret, Throws};
+use crate::objects::reference::Reference;
+use crate::options::flags::IntFlag;
+use crate::thread::exceptions::{Throws, handle_exception, throw, throw_with_ret};
 use crate::thread::pool::ThreadPool;
 use crate::thread::{JavaThread, JavaThreadBuilder};
-use crate::objects::instance::array::{Array, ObjectArrayInstance};
+use crate::{classes, globals};
 
 use std::cmp;
 use std::sync::atomic::AtomicUsize;
@@ -14,6 +16,7 @@ use std::time::Duration;
 use ::jni::env::JniEnv;
 use ::jni::objects::{JClass, JObject, JObjectArray, JString};
 use ::jni::sys::{jboolean, jint, jlong};
+use common::int_types::s8;
 use native_macros::jni_call;
 
 #[jni_call]
@@ -135,8 +138,49 @@ pub extern "C" fn JVM_HoldsLock(env: JniEnv, _class: JClass, obj: JObject) -> jb
 }
 
 #[jni_call]
-pub extern "C" fn JVM_GetStackTrace(_env: JniEnv, _thread: JObject) -> JObjectArray {
-	todo!()
+pub extern "C" fn JVM_GetStackTrace(env: JniEnv, thread_obj: JObject) -> JObjectArray {
+	classes::java::lang::StackTraceElement::init();
+
+	let thread = unsafe { env.thread() };
+
+	let Some(thread_obj) = (unsafe { thread_obj.to_reference() }) else {
+		throw_with_ret!(JObjectArray::null(), thread, NullPointerException);
+	};
+
+	let Some(target_thread) = ThreadPool::find_from_obj(thread_obj) else {
+		return JObjectArray::null();
+	};
+
+	let max = IntFlag::MaxJavaStackTraceDepth.get();
+	let frames = target_thread
+		.frame_stack()
+		.iter()
+		.filter(|frame| frame.method().is_hidden())
+		.take(if max == 0 { usize::MAX } else { max as usize })
+		.collect::<Vec<_>>();
+
+	let ret = handle_exception!(
+		JObjectArray::null(),
+		thread,
+		ObjectArrayInstance::new(
+			frames.len() as jint,
+			globals::classes::java_lang_StackTraceElement()
+		)
+	);
+
+	for (index, frame) in frames.into_iter().enumerate() {
+		let element = classes::java::lang::StackTraceElement::new(
+			frame.method(),
+			frame.bci().unwrap_or(0) as s8,
+		);
+
+		// SAFETY: Guaranteed to be within bounds
+		unsafe {
+			ret.store_unchecked(index, Reference::class(element));
+		}
+	}
+
+	thread.jni_refs().allocate_wrapped(ret)
 }
 
 #[jni_call]
@@ -182,25 +226,27 @@ pub extern "C" fn JVM_SetScopedValueCache(env: JniEnv, _class: JClass, cache: JO
 
 #[jni_call]
 pub extern "C" fn JVM_GetAllThreads(env: JniEnv, _dummy: JClass) -> JObjectArray {
-    let thread = unsafe { env.thread() };
+	let thread = unsafe { env.thread() };
 
-    // Filter out any attaching threads
-    let threads = ThreadPool::iter().filter_map(JavaThread::obj).collect::<Vec<_>>();
+	// Filter out any attaching threads
+	let threads = ThreadPool::iter()
+		.filter_map(JavaThread::obj)
+		.collect::<Vec<_>>();
 
-    let ret = handle_exception!(
-        JObjectArray::null(),
-        thread,
-        ObjectArrayInstance::new(threads.len() as jint, globals::classes::java_lang_Thread())
-    );
+	let ret = handle_exception!(
+		JObjectArray::null(),
+		thread,
+		ObjectArrayInstance::new(threads.len() as jint, globals::classes::java_lang_Thread())
+	);
 
-    for (index, thread) in threads.iter().copied().enumerate() {
-        // SAFETY: Guaranteed to be within bounds
-        unsafe {
-            ret.store_unchecked(index, thread);
-        }
-    }
+	for (index, thread) in threads.iter().copied().enumerate() {
+		// SAFETY: Guaranteed to be within bounds
+		unsafe {
+			ret.store_unchecked(index, thread);
+		}
+	}
 
-    thread.jni_refs().allocate_wrapped(ret)
+	thread.jni_refs().allocate_wrapped(ret)
 }
 
 #[jni_call]

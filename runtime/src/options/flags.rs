@@ -120,7 +120,9 @@ define_vm_flags! {
 		CompactStrings = true,
 	};
 
-	pub enum IntFlag: int {};
+	pub enum IntFlag: int {
+		MaxJavaStackTraceDepth = 1024,
+	};
 
 	pub enum IsizeFlag: intx {};
 

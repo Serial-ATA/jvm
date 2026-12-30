@@ -72,8 +72,8 @@ impl ThreadPool {
 	}
 
 	/// Get an iterator over all threads in the pool
-    ///
-    /// NOTE: The returned iterator will hold a lock on the pool until it is dropped
+	///
+	/// NOTE: The returned iterator will hold a lock on the pool until it is dropped
 	pub fn iter() -> impl Iterator<Item = &'static JavaThread> {
 		struct ThreadPoolIter {
 			_guard: MutexGuard<'static, ()>,

@@ -1,10 +1,8 @@
-use crate::classpath::loader::ClassLoader;
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::native::jvm::strings::StringInterner;
 use crate::objects::constant_pool::cp_types;
 use crate::objects::instance::array::{Array, PrimitiveArrayInstance};
-use crate::objects::instance::class::ClassInstanceRef;
 use crate::objects::method::Method;
 use crate::objects::reference::Reference;
 use crate::symbols::sym;
@@ -14,7 +12,6 @@ use crate::{classes, globals};
 
 use std::slice;
 use std::sync::Once;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use ::jni::env::JniEnv;
 use ::jni::objects::{JObject, JObjectArray, JString, JThrowable};
@@ -288,9 +285,7 @@ pub extern "C" fn JVM_InitStackTraceElementArray(
 ) {
 	let thread = unsafe { env.thread() };
 
-	unsafe {
-		initialize_stack_trace_element();
-	}
+	classes::java::lang::StackTraceElement::init();
 
 	let (Some(backtrace), Some(elements)) =
 		(unsafe { (backtrace.to_reference(), elements.to_reference()) })
@@ -325,7 +320,11 @@ pub extern "C" fn JVM_InitStackTraceElementArray(
 		.zip(stacktrace_elements.iter())
 	{
 		let method = unsafe { &*(method as *const Method) };
-		fill_in_stack_trace(stacktrace_element.extract_class(), method, pc);
+		classes::java::lang::StackTraceElement::fill(
+			stacktrace_element.extract_class(),
+			method,
+			pc,
+		);
 	}
 }
 
@@ -337,9 +336,7 @@ pub extern "C" fn JVM_InitStackTraceElement(
 ) {
 	let thread = unsafe { env.thread() };
 
-	unsafe {
-		initialize_stack_trace_element();
-	}
+	classes::java::lang::StackTraceElement::init();
 
 	let Some(element) = (unsafe { element.to_reference() }) else {
 		throw!(thread, NullPointerException);
@@ -359,68 +356,5 @@ pub extern "C" fn JVM_InitStackTraceElement(
 
 	let bci = classes::java::lang::StackFrameInfo::bci(stack_frame_info);
 
-	fill_in_stack_trace(element.extract_class(), method, s8::from(bci));
-}
-
-unsafe fn initialize_stack_trace_element() {
-	static ONCE: AtomicBool = AtomicBool::new(false);
-	if ONCE
-		.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-		.is_err()
-	{
-		// Already initialized
-		return;
-	}
-
-	let Some(class) = ClassLoader::bootstrap().lookup_class(sym!(java_lang_StackTraceElement))
-	else {
-		unreachable!("StackTraceElement methods can't be called if the class isn't loaded already");
-	};
-
-	unsafe {
-		crate::globals::classes::set_java_lang_StackTraceElement(class);
-		classes::java::lang::StackTraceElement::init_offsets();
-	}
-}
-
-fn fill_in_stack_trace(stacktrace_element: ClassInstanceRef, method: &Method, pc: s8) {
-	let declaring_class_object = method.class().mirror();
-	classes::java::lang::StackTraceElement::set_declaringClassObject(
-		stacktrace_element,
-		Reference::mirror(declaring_class_object),
-	);
-
-	// TODO: classLoaderName
-	// TODO: moduleName
-	// TODO: moduleVersion
-	let declaring_class = StringInterner::intern(method.class().external_name());
-	classes::java::lang::StackTraceElement::set_declaringClass(
-		stacktrace_element,
-		Reference::class(declaring_class),
-	);
-
-	let method_name = StringInterner::intern(method.external_name());
-	classes::java::lang::StackTraceElement::set_methodName(
-		stacktrace_element,
-		Reference::class(method_name),
-	);
-
-	match method.class().source_file_name() {
-		Some(name) => {
-			let file_name = StringInterner::intern(name);
-			classes::java::lang::StackTraceElement::set_fileName(
-				stacktrace_element,
-				Reference::class(file_name),
-			);
-		},
-		None => {
-			classes::java::lang::StackTraceElement::set_fileName(
-				stacktrace_element,
-				Reference::null(),
-			);
-		},
-	}
-
-	let line_number = method.line_number(pc as isize);
-	classes::java::lang::StackTraceElement::set_lineNumber(stacktrace_element, line_number);
+	classes::java::lang::StackTraceElement::fill(element.extract_class(), method, s8::from(bci));
 }
