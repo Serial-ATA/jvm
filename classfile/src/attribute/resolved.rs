@@ -1,6 +1,6 @@
 use super::{
 	Annotation, ElementValue, ElementValuePair, ElementValueTag, ElementValueType, EnclosingMethod,
-	InnerClass,
+	InnerClass, Signature,
 };
 use crate::attribute::BootstrapMethod;
 use crate::constant_pool::ConstantPool;
@@ -270,5 +270,22 @@ impl<'a> ResolvedInnerClass<'a> {
 			access_flags: raw.inner_class_access_flags,
 			raw,
 		})
+	}
+}
+
+/// A resolved [`Signature`] attribute
+pub struct ResolvedSignature<'a> {
+	pub signature: <types::raw::RawConstantUtf8 as types::CpEntry<'a>>::Entry,
+	pub raw: Signature,
+}
+
+impl<'a> ResolvedSignature<'a> {
+	pub(crate) fn resolve_from(
+		raw: Signature,
+		constant_pool: &'a ConstantPool,
+	) -> Result<Self, ConstantPoolEntryError> {
+		let signature = constant_pool.get::<types::raw::RawConstantUtf8>(raw.signature_index)?;
+
+		Ok(Self { signature, raw })
 	}
 }

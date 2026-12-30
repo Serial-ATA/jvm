@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use byte_slice_cast::AsSliceOf;
 use classfile::accessflags::ClassAccessFlags;
 use classfile::attribute::resolved::ResolvedBootstrapMethod;
-use classfile::attribute::{InnerClass, RuntimeVisibleAnnotations};
+use classfile::attribute::{InnerClass, RuntimeVisibleAnnotations, RuntimeVisibleTypeAnnotations};
 use classfile::constant_pool::types::raw as raw_types;
 use classfile::{ClassFile, FieldType, MethodInfo};
 use common::box_slice;
@@ -122,12 +122,14 @@ pub struct InnerClassInfo {
 pub struct ClassDescriptor {
 	/// Runtime visible annotations
 	annotations: Option<Box<[u1]>>,
+	type_annotations: Option<Box<[u1]>>,
 	permitted_subclasses: Option<Box<[u2]>>,
 	pub source_file_index: Option<u2>,
 	pub constant_pool: ConstantPool,
 	pub enclosing_method: Option<EnclosingMethodInfo>,
 	inner_classes: Option<Box<[InnerClassInfo]>>,
 	pub is_record: bool,
+	signature: Option<Symbol>,
 }
 
 impl ClassDescriptor {
@@ -140,6 +142,11 @@ impl ClassDescriptor {
 
 	pub fn inner_classes(&self) -> Option<&[InnerClassInfo]> {
 		self.inner_classes.as_deref()
+	}
+
+	/// The signature for generic classes
+	pub fn signature(&self) -> Option<Symbol> {
+		self.signature
 	}
 }
 
@@ -584,6 +591,14 @@ impl Class {
 			.map(|attr| PrimitiveArrayInstance::new(attr.as_slice_of::<jbyte>().unwrap()))
 	}
 
+	/// The raw bytes of the Class' runtime visible type annotations, if any
+	pub fn type_annotations_array(&self) -> Option<PrimitiveArrayInstanceRef> {
+		self.unwrap_class_instance()
+			.type_annotations
+			.as_deref()
+			.map(|attr| PrimitiveArrayInstance::new(attr.as_slice_of::<jbyte>().unwrap()))
+	}
+
 	pub(self) fn initialization_lock(&self) -> Rc<InitializationLock> {
 		Rc::clone(&self.init_lock)
 	}
@@ -903,6 +918,11 @@ impl Class {
 			.iter()
 			.any(|attr| attr.record().is_some());
 
+		let Ok(signature_opt) = parsed_file.signature() else {
+			throw!(@DEFER ClassFormatError, "Unable to resolve Signature attribute in class file {name}");
+		};
+		let signature = signature_opt.map(|s| Symbol::intern(s.signature));
+
 		let mut super_instance_field_count = 0;
 		if let Some(ref super_class) = super_class {
 			super_instance_field_count = super_class.instance_fields().count();
@@ -940,12 +960,16 @@ impl Class {
 			annotations: parsed_file
 				.runtime_visible_annotations()
 				.map(RuntimeVisibleAnnotations::as_bytes),
+			type_annotations: parsed_file
+				.runtime_visible_type_annotations()
+				.map(RuntimeVisibleTypeAnnotations::as_bytes),
 			permitted_subclasses: parsed_file.permitted_subclasses().map(Iterator::collect),
 			source_file_index,
 			constant_pool: ConstantPool::new(class_ptr, parsed_file.constant_pool),
 			inner_classes,
 			enclosing_method,
 			is_record,
+			signature,
 		};
 		unsafe {
 			*class_ptr.class_ty.get() = MaybeUninit::new(ClassType::Instance(class_instance));

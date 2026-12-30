@@ -653,8 +653,26 @@ pub extern "C" fn JVM_GetSimpleBinaryName(env: JniEnv, class: JClass) -> JString
 }
 
 #[jni_call]
-pub extern "C" fn JVM_GetClassSignature(_env: JniEnv, _class: JClass) -> JString {
-	todo!()
+pub extern "C" fn JVM_GetClassSignature(env: JniEnv, class: JClass) -> JString {
+	let thread = unsafe { env.thread() };
+
+	let this = unsafe { class.to_reference() }.expect("invalid class reference");
+	let Some(mirror) = handle_exception!(JString::null(), thread, ensure_class_mirror(this)) else {
+		// N/A for array/primitive mirrors
+		return JString::null();
+	};
+
+	let Some(signature) = mirror.target_class().unwrap_class_instance().signature() else {
+		// N/A, has no generic signature
+		return JString::null();
+	};
+
+	let sig_string = classes::java::lang::String::new(signature);
+
+	let ptr = thread
+		.jni_refs()
+		.allocate_wrapped(Reference::class(sig_string));
+	unsafe { JString::from_raw(ptr.raw()) }
 }
 
 #[jni_call]
@@ -675,13 +693,36 @@ pub extern "C" fn JVM_GetClassAnnotations(env: JniEnv, class: JClass) -> JByteAr
 }
 
 #[jni_call]
-pub extern "C" fn JVM_GetClassTypeAnnotations(_env: JniEnv, _class: JClass) -> JByteArray {
-	todo!()
+pub extern "C" fn JVM_GetClassTypeAnnotations(env: JniEnv, class: JClass) -> JByteArray {
+	let thread = unsafe { env.thread() };
+
+	let this = unsafe { class.to_reference() }.expect("invalid class reference");
+	let Some(mirror) = handle_exception!(JByteArray::null(), thread, ensure_class_mirror(this))
+	else {
+		return JByteArray::null();
+	};
+
+	let Some(array) = mirror.target_class().type_annotations_array() else {
+		return JByteArray::null();
+	};
+
+	thread.jni_refs().allocate_array_wrapped(array)
 }
 
 #[jni_call]
-pub extern "C" fn JVM_GetMethodTypeAnnotations(_env: JniEnv, _method: JObject) -> JByteArray {
-	todo!()
+pub extern "C" fn JVM_GetMethodTypeAnnotations(env: JniEnv, method: JObject) -> JByteArray {
+	let thread = unsafe { env.thread() };
+
+	let this = unsafe { method.to_reference() }.expect("invalid method reference");
+	let Some(vmtarget) = classes::java::lang::reflect::Method::vmtarget(this) else {
+		return JByteArray::null();
+	};
+
+	let Some(array) = vmtarget.type_annotations_array() else {
+		return JByteArray::null();
+	};
+
+	thread.jni_refs().allocate_array_wrapped(array)
 }
 
 #[jni_call]

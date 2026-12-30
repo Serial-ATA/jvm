@@ -1,8 +1,10 @@
 use crate::accessflags::ClassAccessFlags;
 use crate::attribute::resolved::{
-	ResolvedBootstrapMethod, ResolvedEnclosingMethod, ResolvedInnerClass,
+	ResolvedBootstrapMethod, ResolvedEnclosingMethod, ResolvedInnerClass, ResolvedSignature,
 };
-use crate::attribute::{Attribute, AttributeType, RuntimeVisibleAnnotations, SourceFile};
+use crate::attribute::{
+	Attribute, AttributeType, RuntimeVisibleAnnotations, RuntimeVisibleTypeAnnotations, SourceFile,
+};
 use crate::constant_pool::types::{ClassNameEntry, ConstantPoolEntryError, raw as raw_types};
 use crate::constant_pool::{self, ConstantPool};
 use crate::fieldinfo::FieldInfo;
@@ -70,6 +72,28 @@ impl ClassFile {
 			.iter()
 			.map(|index| self.constant_pool.get::<raw_types::RawClassName>(*index))
 			.map(|class| class.map(|class| class.name))
+	}
+
+	/// The generic signature of the class, if applicable
+	///
+	/// # Errors
+	///
+	/// See [`ConstantPool::get()`]
+	pub fn signature(
+		&self,
+	) -> std::result::Result<Option<ResolvedSignature<'_>>, ConstantPoolEntryError> {
+		for attr in &self.attributes {
+			let Some(signature) = attr.signature() else {
+				continue;
+			};
+
+			return Ok(Some(ResolvedSignature::resolve_from(
+				signature,
+				&self.constant_pool,
+			)?));
+		}
+
+		Ok(None)
 	}
 
 	pub fn source_file_index(&self) -> Option<u2> {
@@ -185,6 +209,13 @@ impl ClassFile {
 		self.attributes
 			.iter()
 			.find_map(Attribute::runtime_visible_annotations)
+	}
+
+	/// All the runtime visible type annotations of the class
+	pub fn runtime_visible_type_annotations(&self) -> Option<&RuntimeVisibleTypeAnnotations> {
+		self.attributes
+			.iter()
+			.find_map(Attribute::runtime_visible_type_annotations)
 	}
 
 	/// The permitted subclasses for `sealed` classes

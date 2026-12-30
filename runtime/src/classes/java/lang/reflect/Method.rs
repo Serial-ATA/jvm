@@ -1,3 +1,4 @@
+use crate::classes::AsClassInstanceRef;
 use crate::globals;
 use crate::native::jvm::strings::StringInterner;
 use crate::objects::instance::Instance;
@@ -50,57 +51,65 @@ pub fn new(method: &Method) -> Throws<ClassInstanceRef> {
 	Throws::Ok(reflect_method)
 }
 
-pub fn vmtarget(instance: ClassInstanceRef) -> Option<&'static Method> {
+pub fn vmtarget<I: AsClassInstanceRef>(instance: I) -> Option<&'static Method> {
 	let mirror = clazz(instance);
 	let slot = slot(instance);
 	mirror.target_class().vtable().iter().nth(slot as usize)
 }
 
-pub fn clazz(instance: ClassInstanceRef) -> MirrorInstanceRef {
+pub fn clazz<I: AsClassInstanceRef>(instance: I) -> MirrorInstanceRef {
 	instance
+		.as_class_instance_ref()
 		.get_field_value0(clazz_field_index())
 		.expect_reference()
 		.extract_mirror()
 }
 
-pub fn set_clazz(instance: ClassInstanceRef, value: MirrorInstanceRef) {
-	instance.put_field_value0(
+pub fn set_clazz<I: AsClassInstanceRef>(instance: I, value: MirrorInstanceRef) {
+	instance.as_class_instance_ref().put_field_value0(
 		clazz_field_index(),
 		Operand::Reference(Reference::mirror(value)),
 	)
 }
 
-pub fn slot(instance: ClassInstanceRef) -> jint {
-	instance.get_field_value0(slot_field_index()).expect_int()
-}
-
-pub fn set_slot(instance: ClassInstanceRef, value: jint) {
-	instance.put_field_value0(slot_field_index(), Operand::Int(value))
-}
-
-pub fn name(instance: ClassInstanceRef) -> ClassInstanceRef {
+pub fn slot<I: AsClassInstanceRef>(instance: I) -> jint {
 	instance
+		.as_class_instance_ref()
+		.get_field_value0(slot_field_index())
+		.expect_int()
+}
+
+pub fn set_slot<I: AsClassInstanceRef>(instance: I, value: jint) {
+	instance
+		.as_class_instance_ref()
+		.put_field_value0(slot_field_index(), Operand::Int(value))
+}
+
+pub fn name<I: AsClassInstanceRef>(instance: I) -> ClassInstanceRef {
+	instance
+		.as_class_instance_ref()
 		.get_field_value0(name_field_index())
 		.expect_reference()
 		.extract_class()
 }
 
-pub fn set_name(instance: ClassInstanceRef, value: ClassInstanceRef) {
-	instance.put_field_value0(
+pub fn set_name<I: AsClassInstanceRef>(instance: I, value: ClassInstanceRef) {
+	instance.as_class_instance_ref().put_field_value0(
 		name_field_index(),
 		Operand::Reference(Reference::class(value)),
 	)
 }
 
-pub fn returnType(instance: ClassInstanceRef) -> MirrorInstanceRef {
+pub fn returnType<I: AsClassInstanceRef>(instance: I) -> MirrorInstanceRef {
 	instance
+		.as_class_instance_ref()
 		.get_field_value0(returnType_field_index())
 		.expect_reference()
 		.extract_mirror()
 }
 
-pub fn set_returnType(instance: ClassInstanceRef, value: MirrorInstanceRef) {
-	instance.put_field_value0(
+pub fn set_returnType<I: AsClassInstanceRef>(instance: I, value: MirrorInstanceRef) {
+	instance.as_class_instance_ref().put_field_value0(
 		returnType_field_index(),
 		Operand::Reference(Reference::mirror(value)),
 	)
