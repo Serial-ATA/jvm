@@ -10,7 +10,7 @@ use std::alloc::Layout;
 use std::borrow::Cow;
 use std::{ptr, slice};
 
-use ::jni::sys::{JNIEnv, jboolean, jbyte, jchar, jsize, jstring};
+use ::jni::sys::{JNIEnv, jboolean, jchar, jsize, jstring};
 use common::unicode;
 use libc::strlen;
 
@@ -174,36 +174,36 @@ pub unsafe extern "system" fn GetStringRegion(
 
 	let str_instance = str.extract_class();
 	let coder = classes::java::lang::String::coder(str_instance);
-	let value = classes::java::lang::String::value(str_instance);
-	let str_length_in_chars = classes::java::lang::String::length(str_instance);
 
-	if start < 0 || len < 0 || start > str_length_in_chars as jsize - len {
+	if start < 0 || len < 0 {
 		throw!(thread, StringIndexOutOfBoundsException);
 	}
 
-	if coder == LATIN1 {
-		for (index, b) in value
-			.as_bytes()
-			.iter()
-			.copied()
-			.take(len as usize)
-			.enumerate()
-		{
-			// SAFETY: Assuming the caller passed in a valid buffer >= value.len()
-			unsafe { buf.add(index).write(jchar::from(b)) };
-		}
-		return;
+	match classes::java::lang::String::slice(
+		str.extract_class(),
+		start as usize,
+		Some(len as usize),
+	) {
+		Throws::Ok(value) => {
+			match coder {
+				LATIN1 => {
+					for (index, c) in value.chars().enumerate() {
+						// SAFETY: Assuming the caller passed in a valid buffer >= value.len()
+						unsafe { buf.add(index).write(c as u8 as jchar) };
+					}
+				},
+				_ => {
+					for (index, c) in value.encode_utf16().enumerate() {
+						// SAFETY: Assuming the caller passed in a valid buffer >= value.len()
+						unsafe { buf.add(index).write(c) };
+					}
+				},
+			}
+		},
+		Throws::Exception(e) => {
+			e.throw(thread);
+		},
 	}
-
-	// Need to cast to a `jbyte` slice
-	let buf_byte_len = (len as usize)
-		.checked_mul(size_of::<jchar>())
-		.expect("GetStringRegion overflow");
-	let buf = unsafe { slice::from_raw_parts_mut(buf.cast::<jbyte>(), buf_byte_len) };
-
-	value
-		.write_region::<jbyte>(start, buf)
-		.expect("preconditions already checked")
 }
 
 #[unsafe(no_mangle)]

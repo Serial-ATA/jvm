@@ -14,9 +14,8 @@ use std::ptr::slice_from_raw_parts;
 
 use byte_slice_cast::AsSliceOf;
 use classfile::FieldType;
-use common::int_types::u2;
 use instructions::Operand;
-use jni::sys::{jboolean, jbyte, jint};
+use jni::sys::{jboolean, jbyte, jchar, jint};
 
 pub trait IntoJavaStringInternable: sealed::Sealed {
 	const IS_UTF8: bool;
@@ -210,7 +209,9 @@ pub fn slice<I: AsClassInstanceRef>(
 			}
 		},
 		native::jvm::strings::UTF16 => {
-			let chars = unsigned_chars[start..].as_slice_of::<u2>().unwrap();
+			let start = start * size_of::<jchar>();
+			let chars = unsigned_chars[start..].as_slice_of::<jchar>().unwrap();
+
 			match len {
 				Some(len) => {
 					if len > chars.len() {
