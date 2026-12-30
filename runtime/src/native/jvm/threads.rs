@@ -1,10 +1,11 @@
-use crate::classes;
+use crate::{classes, globals};
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::objects::monitor::MonitorMap;
-use crate::thread::exceptions::{Throws, throw, throw_with_ret};
+use crate::thread::exceptions::{handle_exception, throw, throw_with_ret, Throws};
 use crate::thread::pool::ThreadPool;
 use crate::thread::{JavaThread, JavaThreadBuilder};
+use crate::objects::instance::array::{Array, ObjectArrayInstance};
 
 use std::cmp;
 use std::sync::atomic::AtomicUsize;
@@ -180,8 +181,26 @@ pub extern "C" fn JVM_SetScopedValueCache(env: JniEnv, _class: JClass, cache: JO
 }
 
 #[jni_call]
-pub extern "C" fn JVM_GetAllThreads(_env: JniEnv, _dummy: JClass) -> JObjectArray {
-	todo!()
+pub extern "C" fn JVM_GetAllThreads(env: JniEnv, _dummy: JClass) -> JObjectArray {
+    let thread = unsafe { env.thread() };
+
+    // Filter out any attaching threads
+    let threads = ThreadPool::iter().filter_map(JavaThread::obj).collect::<Vec<_>>();
+
+    let ret = handle_exception!(
+        JObjectArray::null(),
+        thread,
+        ObjectArrayInstance::new(threads.len() as jint, globals::classes::java_lang_Thread())
+    );
+
+    for (index, thread) in threads.iter().copied().enumerate() {
+        // SAFETY: Guaranteed to be within bounds
+        unsafe {
+            ret.store_unchecked(index, thread);
+        }
+    }
+
+    thread.jni_refs().allocate_wrapped(ret)
 }
 
 #[jni_call]

@@ -4,7 +4,7 @@ use crate::objects::reference::Reference;
 
 use std::cell::SyncUnsafeCell;
 use std::collections::LinkedList;
-use std::sync::{Condvar, LazyLock, Mutex};
+use std::sync::{Condvar, LazyLock, Mutex, MutexGuard};
 
 static VM_THREAD_POOL: LazyLock<ThreadPool> = LazyLock::new(|| ThreadPool {
 	list: SyncUnsafeCell::new(LinkedList::new()),
@@ -69,6 +69,32 @@ impl ThreadPool {
 		let list = unsafe { &*VM_THREAD_POOL.list.get() };
 		list.iter()
 			.any(|t| t.env == thread.env && !t.is_terminated())
+	}
+
+	/// Get an iterator over all threads in the pool
+    ///
+    /// NOTE: The returned iterator will hold a lock on the pool until it is dropped
+	pub fn iter() -> impl Iterator<Item = &'static JavaThread> {
+		struct ThreadPoolIter {
+			_guard: MutexGuard<'static, ()>,
+			iter: std::collections::linked_list::Iter<'static, JavaThread>,
+		}
+
+		impl Iterator for ThreadPoolIter {
+			type Item = &'static JavaThread;
+
+			fn next(&mut self) -> Option<Self::Item> {
+				self.iter.next()
+			}
+		}
+
+		let _guard = VM_THREAD_POOL.write_mutex.lock().unwrap();
+		let list = unsafe { &*VM_THREAD_POOL.list.get() };
+
+		ThreadPoolIter {
+			_guard,
+			iter: list.iter(),
+		}
 	}
 
 	/// Find the [`JavaThread`] associated with `obj`
