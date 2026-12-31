@@ -21,7 +21,7 @@ pub extern "C" fn JVM_BeforeHalt() {
 #[jni_call(no_env)]
 pub extern "C" fn JVM_Halt(code: jint) {
 	// TODO: This doesn't verify that all threads are actually in a safe place to halt...
-	std::process::exit(code)
+	platform::process::exit(code)
 }
 
 #[jni_call(no_env)]

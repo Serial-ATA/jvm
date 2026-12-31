@@ -5,7 +5,7 @@ use super::{
 use crate::attribute::BootstrapMethod;
 use crate::constant_pool::ConstantPool;
 use crate::constant_pool::types::{
-	self, ClassNameEntry, ConstantPoolEntryError, LoadableConstantPoolValue, MethodHandleEntry,
+	self, ConstantPoolEntryError, LoadableConstantPoolValue, MethodHandleEntry,
 };
 
 use std::fmt::{Debug, Formatter};

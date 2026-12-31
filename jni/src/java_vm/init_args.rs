@@ -1,7 +1,9 @@
 use crate::version::JniVersion;
 
-use core::ffi::{c_char, c_int, c_void};
+use core::ffi::{c_char, c_void};
 use std::ffi::CString;
+
+use platform::process::{AbortHookFn, ExitHookFn};
 
 #[derive(Clone)]
 pub struct VmInitArgs {
@@ -36,8 +38,6 @@ impl core::fmt::Debug for VmInitArgs {
 const HOOKS: [&str; 3] = ["vfprintf", "exit", "abort"];
 
 pub type VFPrintFHookFn = unsafe extern "C" fn(stream: *mut c_void, format: *const c_char, ...);
-pub type ExitHookFn = extern "C" fn(status: c_int);
-pub type AbortHookFn = extern "C" fn();
 
 impl VmInitArgs {
 	/// Create a new `VmInitArgs` with the given JNI version

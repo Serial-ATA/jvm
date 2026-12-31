@@ -176,7 +176,7 @@ pub unsafe extern "system" fn JNI_CreateJavaVM(
 
 			// If a VM was created and initialized to the point that an exception was thrown,
 			// the entire process just gets aborted like Hotspot.
-			std::process::abort();
+			platform::process::abort();
 		},
 		// Same as above, except we actually have an initialized thread and some classes loaded
 		Err(InitializationError::Other(JniError::ExceptionThrown)) => {
@@ -189,7 +189,7 @@ pub unsafe extern "system" fn JNI_CreateJavaVM(
 				);
 			}
 
-			std::process::abort();
+			platform::process::abort();
 		},
 		Err(InitializationError::Other(e)) => {
 			// Otherwise, the error can just be returned to the caller

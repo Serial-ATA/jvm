@@ -16,42 +16,14 @@ use crate::options::logging::LogOptionsBuilder;
 use crate::symbols::{Symbol, sym};
 
 use std::collections::HashMap;
-use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ffi::{CStr, c_void};
 use std::mem;
 use std::str::FromStr;
 use std::sync::OnceLock;
 
-use ::jni::java_vm::{AbortHookFn, ExitHookFn, VFPrintFHookFn};
 use ::jni::sys::JavaVMInitArgs;
 use common::size::ByteSize;
-
-unsafe extern "C" fn vfprintf_default(_stream: *mut c_void, _format: *const c_char, _: ...) {
-	todo!("vfprintf")
-}
-
-extern "C" fn exit_default(_status: c_int) {
-	todo!("exit_default")
-}
-
-extern "C" fn abort_default() {
-	todo!("abort_default")
-}
-
-pub struct Hooks {
-	vfprintf: VFPrintFHookFn,
-	exit: ExitHookFn,
-	abort: AbortHookFn,
-}
-
-impl Default for Hooks {
-	fn default() -> Self {
-		Self {
-			vfprintf: vfprintf_default,
-			exit: exit_default,
-			abort: abort_default,
-		}
-	}
-}
+use platform::process::{AbortHookFn, ExitHookFn};
 
 #[derive(Copy, Clone, Default, Debug, PartialEq, Eq)]
 pub enum Verbosity {
@@ -149,7 +121,6 @@ impl NumberedProperties {
 
 #[derive(Default)]
 pub struct JvmOptions {
-	hooks: Hooks,
 	verbosity: Option<Verbosity>,
 	pub module_patches: ModulePatches,
 }
@@ -200,7 +171,6 @@ impl JvmOptions {
 	///
 	/// This will panic if called more than once
 	pub unsafe fn load(init: &JavaVMInitArgs) -> Result<Self, OptionsError> {
-		let mut hooks = Hooks::default();
 		let mut verbosity = None;
 		let mut logs = LogOptionsBuilder::default();
 
@@ -223,18 +193,18 @@ impl JvmOptions {
 			// Special cases, no value
 			match option_string {
 				"vfprintf" => {
-					hooks.vfprintf =
-						unsafe { mem::transmute::<*mut c_void, VFPrintFHookFn>(option.extraInfo) };
-					continue;
+					unimplemented!("vfprintf hooking");
 				},
 				"exit" => {
-					hooks.exit =
+					let hook =
 						unsafe { mem::transmute::<*mut c_void, ExitHookFn>(option.extraInfo) };
+					platform::process::set_exit_hook(hook);
 					continue;
 				},
 				"abort" => {
-					hooks.abort =
+					let hook =
 						unsafe { mem::transmute::<*mut c_void, AbortHookFn>(option.extraInfo) };
+					platform::process::set_abort_hook(hook);
 					continue;
 				},
 				_ if let Some(verbosity_str) = option_string.strip_prefix("-verbose") => {
@@ -443,7 +413,6 @@ impl JvmOptions {
 		}
 
 		Ok(Self {
-			hooks,
 			verbosity,
 			module_patches,
 		})

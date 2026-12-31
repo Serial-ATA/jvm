@@ -60,7 +60,7 @@ pub(crate) fn lib_java() -> &'static Library {
 			Ok(lib) => unsafe { *LIB_JAVA.get() = Some(ForceSendSync(lib)) },
 			Err(e) => {
 				eprintln!("Failed to load java library: {e}");
-				std::process::abort();
+				platform::process::abort();
 			},
 		},
 	);
