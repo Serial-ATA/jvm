@@ -1,16 +1,16 @@
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::objects::instance::array::{Array, ObjectArrayInstanceRef};
+use crate::objects::reference::Reference;
 use crate::symbols::sym;
 use crate::thread::exceptions::{Throws, handle_exception, throw, throw_with_ret};
+use crate::thread::frame::stack::VisibleStackFrame;
 use crate::{classes, globals, java_call};
 
 use std::iter::Peekable;
 use std::mem::DropGuard;
 use std::ops::BitAnd;
 
-use crate::objects::reference::Reference;
-use crate::thread::frame::stack::VisibleStackFrame;
 use ::jni::env::JniEnv;
 use ::jni::objects::{JObject, JObjectArray};
 use ::jni::sys::{jint, jlong};
@@ -52,8 +52,26 @@ impl TryFrom<jint> for Mode {
 }
 
 #[jni_call]
-pub extern "C" fn JVM_ExpandStackFrameInfo(_env: JniEnv, _obj: JObject) {
-	todo!()
+pub extern "C" fn JVM_ExpandStackFrameInfo(env: JniEnv, obj: JObject) {
+	let thread = unsafe { env.thread() };
+
+	let Some(stack_frame_info) = (unsafe { obj.to_reference() }) else {
+		throw!(thread, NullPointerException);
+	};
+
+	let method = classes::java::lang::StackFrameInfo::method(stack_frame_info);
+
+	let name = classes::java::lang::StackFrameInfo::name(stack_frame_info);
+	if name.is_null() {
+		let name_str = classes::java::lang::String::new(method.name);
+		classes::java::lang::StackFrameInfo::set_name(stack_frame_info, Reference::class(name_str));
+	}
+
+	let ty = classes::java::lang::StackFrameInfo::r#type(stack_frame_info);
+	if ty.is_null() {
+		let ty_str = classes::java::lang::String::new(method.descriptor_sym());
+		classes::java::lang::StackFrameInfo::set_type(stack_frame_info, Reference::class(ty_str));
+	}
 }
 
 #[jni_call]
