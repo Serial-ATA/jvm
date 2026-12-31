@@ -132,9 +132,11 @@ impl ResolvedElementValue {
 				};
 			},
 			ElementValueType::Class { class_info_index } => {
-				let class_info =
-					constant_pool.get::<types::raw::RawClassName>(*class_info_index)?;
-				value = ResolvedElementValueType::Class(class_info.into_owned());
+				let return_descriptor =
+					constant_pool.get::<types::raw::RawConstantUtf8>(*class_info_index)?;
+				value = ResolvedElementValueType::Class(
+					unicode::decode_to_string(&return_descriptor)?.to_string(),
+				);
 			},
 			ElementValueType::Annotation { annotation } => {
 				let annotation = ResolvedAnnotation::resolve_from(annotation, constant_pool)?;
@@ -167,7 +169,7 @@ pub enum ResolvedElementValueType {
 		type_name: String,
 		const_value: String,
 	},
-	Class(ClassNameEntry<'static>),
+	Class(String),
 	Annotation {
 		annotation: ResolvedAnnotation,
 	},
