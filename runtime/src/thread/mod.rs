@@ -27,7 +27,6 @@ use std::cell::{Cell, UnsafeCell};
 use std::mem::DropGuard;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicIsize, AtomicPtr, AtomicU8, Ordering};
-use std::thread::JoinHandle;
 
 use ::jni::env::JniEnv;
 use ::jni::sys::JNIEnv;
@@ -69,7 +68,7 @@ pub enum ControlFlow {
 pub struct JavaThread {
 	env: JNIEnv,
 	obj: UnsafeCell<Option<Reference>>,
-	os_thread: OnceLock<JoinHandle<()>>,
+	os_thread: OnceLock<std::thread::Thread>,
 
 	hash_state: Cell<hash::HashState>,
 
@@ -229,13 +228,17 @@ impl JavaThread {
 		);
 		self.set_status(ThreadStatus::Runnable);
 
-		let handle = std::thread::spawn(move || {
+		std::thread::spawn(move || {
+			self.os_thread
+				.set(std::thread::current())
+				.expect("should only be set once");
+
 			JavaThread::set_current_thread(self);
 
 			// Call `java.lang.Thread#run` with the obj associated with this `JavaThread`.
 			let obj = self.obj().expect("obj should exist");
 
-			let thread_class = crate::globals::classes::java_lang_Thread();
+			let thread_class = globals::classes::java_lang_Thread();
 			let run_method = thread_class
 				.resolve_method_step_two(sym!(run_name), sym!(void_method_signature))
 				.unwrap();
@@ -247,8 +250,6 @@ impl JavaThread {
 			// SAFETY: No active references to the thread exist now
 			unsafe { JavaThread::unset_current_thread() };
 		});
-
-		self.os_thread.set(handle).expect("should only be set once");
 	}
 
 	/// Allocates a new `java.lang.Thread` for this `JavaThread`
@@ -314,6 +315,9 @@ impl JavaThread {
 		}
 
 		classes::java::lang::Thread::init_current();
+		self.os_thread
+			.set(std::thread::current())
+			.expect("should only be set once");
 
 		Throws::Ok(())
 	}
@@ -417,7 +421,7 @@ impl JavaThread {
 
 	/// Get the handle to this thread's OS thread, if it was started
 	pub fn handle(&self) -> Option<std::thread::Thread> {
-		self.os_thread.get().map(|handle| handle.thread().clone())
+		self.os_thread.get().cloned()
 	}
 
 	/// Get the frame stack for this thread
