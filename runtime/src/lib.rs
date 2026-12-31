@@ -65,7 +65,7 @@ pub fn init_panic_handler() {
 				let _ = writeln!(stderr, "Panic on Java thread `{}`\n", thread.name());
 
 				let _ = writeln!(stderr, "Operand stack:\n");
-				if let Some(current) = thread.frame_stack().current() {
+				if let Some(current) = thread.frame_stack().current().and_then(|f| f.as_java()) {
 					for op in current.stack() {
 						let _ = writeln!(stderr, "{op:?}");
 					}

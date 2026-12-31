@@ -131,7 +131,7 @@ pub extern "C" fn JVM_HoldsLock(env: JniEnv, _class: JClass, obj: JObject) -> jb
 		throw_with_ret!(false, thread, NullPointerException);
 	};
 
-	match MonitorMap::find(&obj, thread) {
+	match MonitorMap::find(&obj) {
 		Some(monitor) => monitor.owner() == Some(thread),
 		None => false,
 	}

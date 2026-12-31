@@ -92,12 +92,12 @@ mod _dynamic {
 	use crate::objects::instance::class::ClassInstanceRef;
 	use crate::objects::method::Method;
 	use crate::thread::exceptions::{Throws, throw};
-	use crate::thread::frame::Frame;
+	use crate::thread::frame::java::JavaFrame;
 
 	use common::int_types::u2;
 	use instructions::StackLike;
 
-	fn get_target_method(frame: &Frame, handle: ClassInstanceRef) -> Option<&'static Method> {
+	fn get_target_method(frame: &JavaFrame, handle: ClassInstanceRef) -> Option<&'static Method> {
 		let form = classes::java::lang::invoke::MethodHandle::form(handle);
 		let vmentry = classes::java::lang::invoke::LambdaForm::vmentry(form);
 		match classes::java::lang::invoke::MemberName::target_method(vmentry) {
@@ -109,7 +109,7 @@ mod _dynamic {
 		}
 	}
 
-	fn do_invoke(frame: &mut Frame, target_method: &'static Method) {
+	fn do_invoke(frame: &mut JavaFrame, target_method: &'static Method) {
 		let ret = frame.thread().invoke_method_scoped(target_method);
 		if frame.thread().has_pending_exception() {
 			return;
@@ -120,7 +120,7 @@ mod _dynamic {
 		}
 	}
 
-	pub fn invoke_basic(frame: &mut Frame, entry: MethodEntry) {
+	pub fn invoke_basic(frame: &mut JavaFrame, entry: MethodEntry) {
 		let receiver = frame.at(entry.parameters_stack_size).expect_reference();
 		if receiver.is_null() {
 			throw!(frame.thread(), NullPointerException);
@@ -134,16 +134,16 @@ mod _dynamic {
 		do_invoke(frame, target_method);
 	}
 
-	pub fn invoke_exact(frame: &mut Frame, entry: MethodEntry) {
+	pub fn invoke_exact(frame: &mut JavaFrame, entry: MethodEntry) {
 		invoke_basic(frame, entry);
 	}
 
-	pub fn invoke(frame: &mut Frame, entry: MethodEntry) {
+	pub fn invoke(frame: &mut JavaFrame, entry: MethodEntry) {
 		invoke_basic(frame, entry);
 	}
 
 	fn appendix_and_target_method(
-		frame: &mut Frame,
+		frame: &mut JavaFrame,
 	) -> Option<(ClassInstanceRef, &'static Method)> {
 		let appendix = frame.pop_reference().extract_class();
 		match classes::java::lang::invoke::MemberName::target_method(appendix) {
@@ -155,25 +155,25 @@ mod _dynamic {
 		}
 	}
 
-	pub fn link_to_static(frame: &mut Frame, _entry: MethodEntry) {
+	pub fn link_to_static(frame: &mut JavaFrame, _entry: MethodEntry) {
 		let Some((_appendix, target_method)) = appendix_and_target_method(frame) else {
 			return;
 		};
 		do_invoke(frame, target_method)
 	}
 
-	pub fn link_to_special(frame: &mut Frame, entry: MethodEntry) {
+	pub fn link_to_special(frame: &mut JavaFrame, entry: MethodEntry) {
 		link_to_static(frame, entry);
 	}
 
-	pub fn link_to_interface(frame: &mut Frame, _entry: MethodEntry) {
+	pub fn link_to_interface(frame: &mut JavaFrame, _entry: MethodEntry) {
 		let Some((_appendix, _target_method)) = appendix_and_target_method(frame) else {
 			return;
 		};
 		unimplemented!("link_to_interface");
 	}
 
-	pub fn link_to_virtual(frame: &mut Frame, _entry: MethodEntry) {
+	pub fn link_to_virtual(frame: &mut JavaFrame, _entry: MethodEntry) {
 		let Some((_appendix, target_method)) = appendix_and_target_method(frame) else {
 			return;
 		};

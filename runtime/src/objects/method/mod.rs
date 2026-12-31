@@ -14,7 +14,7 @@ use crate::objects::reference::Reference;
 use crate::symbols::{Symbol, sym};
 use crate::thread::JavaThread;
 use crate::thread::exceptions::{Throws, throw};
-use crate::thread::frame::Frame;
+use crate::thread::frame::java::JavaFrame;
 use crate::{globals, java_call};
 
 use std::cell::SyncUnsafeCell;
@@ -87,8 +87,8 @@ impl PartialEq for ExtraFields {
 
 #[derive(Copy, Clone, Debug)]
 pub enum MethodEntryPoint {
-	MethodHandleLinker(fn(&mut Frame, MethodEntry)),
-	MethodHandleInvoker(fn(&mut Frame, MethodEntry)),
+	MethodHandleLinker(fn(&mut JavaFrame, MethodEntry)),
+	MethodHandleInvoker(fn(&mut JavaFrame, MethodEntry)),
 	/// A signature polymorphic method derived from a `VarHandle`. Includes an appendix
 	VarHandle(&'static Method, Reference),
 	NativeMethod(NativeMethodPtr),
@@ -433,6 +433,9 @@ impl Method {
 
 	pub fn is_abstract(&self) -> bool {
 		self.access_flags.is_abstract()
+	}
+	pub fn is_synchronized(&self) -> bool {
+		self.access_flags.is_synchronized()
 	}
 
 	pub fn is_var_args(&self) -> bool {

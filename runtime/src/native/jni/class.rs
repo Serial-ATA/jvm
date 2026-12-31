@@ -32,8 +32,8 @@ pub unsafe extern "system" fn FindClass(env: *mut JNIEnv, name: *const c_char) -
 	let mut loader = ClassLoader::bootstrap();
 
 	let frame_stack = thread.frame_stack();
-	if let Some(current_frame) = frame_stack.current() {
-		// If we can find a caller frame, use its loader instead
+	if let Some(current_frame) = frame_stack.iter().next() {
+		// If we can find a current frame, use its loader instead
 		loader = current_frame.method().class().loader();
 	}
 

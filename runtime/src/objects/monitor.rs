@@ -22,7 +22,7 @@ impl MonitorMap {
 	/// Find a monitor for the given object
 	///
 	/// See also: [`MonitorMap::find_or_add()`]
-	pub fn find<O: Object>(obj: &O, _thread: &'static JavaThread) -> Option<&'static Monitor> {
+	pub fn find<O: Object>(obj: &O) -> Option<&'static Monitor> {
 		let addr = obj.raw().addr();
 		let map = MONITOR_MAP.map.lock().unwrap();
 		map.get(&addr).copied()
@@ -31,7 +31,7 @@ impl MonitorMap {
 	/// Find a monitor for the given object or create one if it doesn't exist
 	///
 	/// See also: [`MonitorMap::find()`]
-	pub fn find_or_add<O: Object>(obj: &O, _thread: &'static JavaThread) -> &'static Monitor {
+	pub fn find_or_add<O: Object>(obj: &O) -> &'static Monitor {
 		let addr = obj.raw().addr();
 		let mut map = MONITOR_MAP.map.lock().unwrap();
 		map.entry(addr)

@@ -1,36 +1,53 @@
-use super::Frame;
 use super::native::NativeFrame;
+use super::{Frame, FrameKind};
 use crate::objects::method::Method;
+use crate::thread::frame::java::JavaFrame;
 
 use std::cell::UnsafeCell;
 use std::fmt::Debug;
 
 pub enum StackFrame {
 	Real(Frame),
-	Native(NativeFrame),
 	Fake,
 }
 
 impl Debug for StackFrame {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		match self {
-			StackFrame::Real(frame) => write!(
+			StackFrame::Real(frame) => write!(f, "{:?}", VisibleStackFrame::from(frame)),
+			StackFrame::Fake => write!(f, "Fake"),
+		}
+	}
+}
+
+#[derive(Copy, Clone)]
+pub enum VisibleStackFrame<'a> {
+	Regular(&'a JavaFrame),
+	Native(&'a NativeFrame),
+}
+
+impl Debug for VisibleStackFrame<'_> {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		match self {
+			VisibleStackFrame::Regular(frame) => write!(
 				f,
 				"(Real) {:?} (code len: {}, cached pc: {})",
 				frame.method(),
 				frame.method().code.code.len(),
 				frame.stash.pc.load(std::sync::atomic::Ordering::Acquire)
 			),
-			StackFrame::Native(frame) => write!(f, "(Native) {:?}", frame.method()),
-			StackFrame::Fake => write!(f, "Fake"),
+			VisibleStackFrame::Native(frame) => write!(f, "(Native) {:?}", frame.method()),
 		}
 	}
 }
 
-#[derive(Copy, Clone, Debug)]
-pub enum VisibleStackFrame<'a> {
-	Regular(&'a Frame),
-	Native(&'a NativeFrame),
+impl<'a> From<&'a Frame> for VisibleStackFrame<'a> {
+	fn from(frame: &'a Frame) -> Self {
+		match frame.kind() {
+			FrameKind::Java(frame) => Self::Regular(frame),
+			FrameKind::Native(frame) => Self::Native(frame),
+		}
+	}
 }
 
 impl VisibleStackFrame<'_> {
@@ -46,18 +63,6 @@ impl VisibleStackFrame<'_> {
 			VisibleStackFrame::Regular(frame) => Some(frame.stashed_pc()),
 			VisibleStackFrame::Native(_) => None,
 		}
-	}
-}
-
-impl<'a> From<&'a Frame> for VisibleStackFrame<'a> {
-	fn from(frame: &'a Frame) -> Self {
-		VisibleStackFrame::Regular(frame)
-	}
-}
-
-impl<'a> From<&'a NativeFrame> for VisibleStackFrame<'a> {
-	fn from(frame: &'a NativeFrame) -> Self {
-		VisibleStackFrame::Native(frame)
 	}
 }
 
@@ -103,8 +108,7 @@ impl FrameStack {
 
 	pub fn iter(&self) -> impl DoubleEndedIterator<Item = VisibleStackFrame<'_>> {
 		self.__inner().iter().rev().filter_map(|frame| match frame {
-			StackFrame::Real(frame) => Some(VisibleStackFrame::Regular(frame)),
-			StackFrame::Native(frame) => Some(VisibleStackFrame::Native(frame)),
+			StackFrame::Real(frame) => Some(frame.into()),
 			StackFrame::Fake => None,
 		})
 	}
@@ -112,7 +116,6 @@ impl FrameStack {
 	pub fn get(&self, position: usize) -> Option<VisibleStackFrame<'_>> {
 		match self.__inner().get(position) {
 			Some(StackFrame::Real(frame)) => Some(VisibleStackFrame::from(frame)),
-			Some(StackFrame::Native(frame)) => Some(VisibleStackFrame::from(frame)),
 			Some(StackFrame::Fake) => self.get(position - 1), // TODO: HACK!!!
 			None => None,
 		}
@@ -134,9 +137,14 @@ impl FrameStack {
 	}
 
 	pub fn pop_native(&self) -> Option<NativeFrame> {
-		match self.__inner_mut().pop() {
-			Some(StackFrame::Native(r)) => Some(r),
-			_ => None,
+		let stack = self.__inner_mut();
+		if matches!(stack.last(), Some(StackFrame::Real(frame)) if frame.is_native()) {
+			match stack.pop() {
+				Some(StackFrame::Real(frame)) => Some(frame.expect_native()),
+				_ => unreachable!(),
+			}
+		} else {
+			None
 		}
 	}
 

@@ -50,11 +50,11 @@ pub trait Object: Copy + Sized {
 	fn hash(&self, thread: &'static JavaThread) -> jint;
 
 	fn monitor_enter(&self, thread: &'static JavaThread) {
-		MonitorMap::find_or_add(self, thread).enter(thread);
+		MonitorMap::find_or_add(self).enter(thread);
 	}
 
 	fn monitor_exit(&self, thread: &'static JavaThread) {
-		MonitorMap::find_or_add(self, thread).exit(thread);
+		MonitorMap::find(self).map(|monitor| monitor.exit(thread));
 	}
 
 	/// Run the function `f`, synchronized on the object's monitor
@@ -72,15 +72,15 @@ pub trait Object: Copy + Sized {
 	}
 
 	fn notify(&self, thread: &'static JavaThread) -> Throws<()> {
-		MonitorMap::find_or_add(self, thread).notify(thread)
+		MonitorMap::find_or_add(self).notify(thread)
 	}
 
 	fn notify_all(&self, thread: &'static JavaThread) -> Throws<()> {
-		MonitorMap::find_or_add(self, thread).notify_all(thread)
+		MonitorMap::find_or_add(self).notify_all(thread)
 	}
 
 	fn wait(&self, thread: &'static JavaThread, timeout: Option<Duration>) -> Throws<()> {
-		MonitorMap::find_or_add(self, thread).wait(thread, timeout)
+		MonitorMap::find_or_add(self).wait(thread, timeout)
 	}
 
 	/// The class backing the object

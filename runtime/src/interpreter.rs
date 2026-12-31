@@ -15,7 +15,7 @@ use crate::symbols::{Symbol, sym};
 use crate::thread::exceptions::{
 	Exception, ExceptionKind, Throws, handle_exception, throw, throw_with_ret,
 };
-use crate::thread::frame::{Frame, PcUpdateStrategy};
+use crate::thread::frame::java::{JavaFrame, PcUpdateStrategy};
 use crate::thread::{ControlFlow, JavaThread, exceptions};
 use crate::{classes, globals, java_call};
 
@@ -256,7 +256,7 @@ pub struct Interpreter {
 #[rustfmt::skip]
 #[allow(unused_braces)]
 impl Interpreter {
-	pub fn instruction(&mut self, frame: &mut Frame) {
+	pub fn instruction(&mut self, frame: &mut JavaFrame) {
         // The opcodes are broken into sections as defined here:
         // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-7.html
         
@@ -853,7 +853,7 @@ impl Interpreter {
     }
 
     // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-6.html#jvms-6.5.ldc
-    fn ldc(frame: &mut Frame, wide: bool) {
+    fn ldc(frame: &mut JavaFrame, wide: bool) {
         let idx = if wide {
             frame.read_byte2()
         } else {
@@ -903,7 +903,7 @@ impl Interpreter {
     }
 
     // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-6.html#jvms-6.5.ldc2_w
-    fn ldc2_w(frame: &mut Frame) {
+    fn ldc2_w(frame: &mut JavaFrame) {
         let idx = frame.read_byte2();
 
         let constant_pool = frame.constant_pool();
@@ -930,7 +930,7 @@ impl Interpreter {
         }
     }
 
-    fn iinc(frame: &mut Frame, wide: bool) {
+    fn iinc(frame: &mut JavaFrame, wide: bool) {
         let (index, const_) = if wide {
             (frame.read_byte2(), frame.read_byte2_signed())
         } else {
@@ -944,7 +944,7 @@ impl Interpreter {
     }
 
     // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-6.html#jvms-6.5.fcmp_op
-    fn fcmp(frame: &mut Frame, ordering: Ordering) {
+    fn fcmp(frame: &mut JavaFrame, ordering: Ordering) {
         // Both value1 and value2 must be of type float.
         // The values are popped from the operand stack and a floating-point comparison is performed:
         let value2 = frame.pop_float();
@@ -970,7 +970,7 @@ impl Interpreter {
     }
 
     // https://docs.oracle.com/javase/specs/jvms/se20/html/jvms-6.html#jvms-6.5.dcmp_op
-    fn dcmp(frame: &mut Frame, ordering: Ordering) {
+    fn dcmp(frame: &mut JavaFrame, ordering: Ordering) {
         // Both value1 and value2 must be of type double.
         // The values are popped from the operand stack and a floating-point comparison is performed:
         let value2 = frame.pop_double();
@@ -995,7 +995,7 @@ impl Interpreter {
         }
     }
     
-    fn instanceof_checkcast(frame: &mut Frame, opcode: OpCode) {
+    fn instanceof_checkcast(frame: &mut JavaFrame, opcode: OpCode) {
         let index = frame.read_byte2();
 
         let objectref;
@@ -1056,7 +1056,7 @@ impl Interpreter {
     }
 
 	// https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-6.html#jvms-6.5.invokedynamic
-    fn invoke_dynamic(frame: &mut Frame) {
+    fn invoke_dynamic(frame: &mut JavaFrame) {
         let index = frame.read_byte2();
 	    
 	    // The values of the third and fourth operand bytes must always be zero.
@@ -1083,7 +1083,7 @@ impl Interpreter {
     
     // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-6.html#jvms-6.5.invokestatic
     #[allow(non_snake_case)]
-    fn invoke_static(frame: &mut Frame) {
+    fn invoke_static(frame: &mut JavaFrame) {
         let Some(entry) = Self::fetch_method(frame, true) else {
             return;
         };
@@ -1098,7 +1098,7 @@ impl Interpreter {
 
     // https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-6.html#jvms-6.5.invokevirtual
     #[allow(non_snake_case)]
-    fn invoke_virtual(frame: &mut Frame) {
+    fn invoke_virtual(frame: &mut JavaFrame) {
         let Some(entry) = Self::fetch_method(frame, false) else {
             return;
         };
@@ -1125,7 +1125,7 @@ impl Interpreter {
         unreachable!()
     }
     
-    fn fetch_field(frame: &mut Frame, is_static: bool) -> Option<&'static Field> {
+    fn fetch_field(frame: &mut JavaFrame, is_static: bool) -> Option<&'static Field> {
         let field_ref_idx = frame.read_byte2();
 
         let constant_pool = frame.constant_pool();
@@ -1148,7 +1148,7 @@ impl Interpreter {
         Some(ret)
     }
     
-    fn fetch_method(frame: &mut Frame, is_static: bool) -> Option<MethodEntry> {
+    fn fetch_method(frame: &mut JavaFrame, is_static: bool) -> Option<MethodEntry> {
         let method_ref_idx = frame.read_byte2();
 
         let constant_pool = frame.constant_pool();
@@ -1172,7 +1172,7 @@ impl Interpreter {
         Some(entry)
     }
 
-    fn resolve_and_invoke_method(frame: &mut Frame, entry: MethodEntry) {
+    fn resolve_and_invoke_method(frame: &mut JavaFrame, entry: MethodEntry) {
         let this = frame.at(entry.parameters_stack_size).expect_reference();
 
         if this.is_null() {
@@ -1191,7 +1191,7 @@ impl Interpreter {
         frame.thread().invoke_method(method);
     }
 
-    fn new(frame: &mut Frame) -> Option<ClassInstanceRef> {
+    fn new(frame: &mut JavaFrame) -> Option<ClassInstanceRef> {
         let index = frame.read_byte2();
 
         let constant_pool = frame.constant_pool();
@@ -1218,7 +1218,7 @@ impl Interpreter {
         Some(ClassInstance::new(class))
     }
 
-    fn tableswitch(frame: &mut Frame) -> isize {
+    fn tableswitch(frame: &mut JavaFrame) -> isize {
         frame.skip_padding();
         
         let default = frame.read_byte4_signed() as isize;
@@ -1243,7 +1243,7 @@ impl Interpreter {
         offset
     }
 
-    fn lookupswitch(frame: &mut Frame) -> isize {
+    fn lookupswitch(frame: &mut JavaFrame) -> isize {
         frame.skip_padding();
         
         let default = frame.read_byte4_signed() as isize;
@@ -1268,7 +1268,7 @@ impl Interpreter {
         offset
     }
 	
-	fn multianewarray(frame: &mut Frame) {
+	fn multianewarray(frame: &mut JavaFrame) {
 		let index = frame.read_byte2();
 		let dimensions = frame.read_byte();
 		

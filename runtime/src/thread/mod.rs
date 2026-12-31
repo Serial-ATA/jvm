@@ -20,7 +20,6 @@ use crate::objects::reference::Reference;
 use crate::symbols::sym;
 use crate::thread::exceptions::{Exception, ExceptionKind, Throws};
 use crate::thread::frame::Frame;
-use crate::thread::frame::native::NativeFrame;
 use crate::thread::stack::{ThreadStack, ThreadStackHandle};
 use crate::{classes, enabled, globals, java_call};
 
@@ -496,20 +495,20 @@ impl JavaThread {
 			self.assert_not_sealed();
 		}
 
+		let saved_sp = self.stack().len() - method.parameter_stack_size();
+
 		self.stash_and_reset_pc();
 		self.frame_stack.push(StackFrame::Fake);
 
-		if method.is_native() {
-			self.invoke_native(method);
-		} else {
-			self.invoke_method(method);
+		self.invoke_method(method);
 
+		if !method.is_native() {
 			let mut interpreter = Interpreter::default();
 			loop {
 				match self.control_flow() {
 					ControlFlow::Continue => {
 						if let Some(current_frame) = self.frame_stack.current() {
-							interpreter.instruction(current_frame);
+							interpreter.instruction(current_frame.expect_java());
 							continue;
 						}
 
@@ -533,6 +532,7 @@ impl JavaThread {
 		// Will pop the dummy frame for us
 		if self.has_pending_exception() {
 			self.frame_stack.pop_dummy();
+			self.stack().set_stack_pointer(saved_sp);
 			self.restore_pc();
 		} else {
 			self.drop_to_previous_frame(None, true);
@@ -562,14 +562,12 @@ impl JavaThread {
 			return;
 		}
 
-		self.stash_and_reset_pc();
-
 		match Frame::new(self, method) {
 			Throws::Ok(frame) => {
+				self.stash_and_reset_pc();
 				self.frame_stack.push(StackFrame::Real(frame));
 			},
 			Throws::Exception(exception) => {
-				self.restore_pc();
 				exception.throw(self);
 			},
 		}
@@ -588,7 +586,8 @@ impl JavaThread {
 		use libffi::low::CodePtr;
 		use libffi::middle::Arg;
 
-		// Try to lookup and set the method prior to calling
+		// Try to lookup and set the method prior to calling. This _might_ call into Java code, so
+		// we can't create or push the native frame just yet...
 		let fn_ptr;
 		match crate::native::lookup::lookup_native_method(method, self) {
 			Throws::Ok(ptr) => fn_ptr = ptr,
@@ -598,11 +597,16 @@ impl JavaThread {
 			},
 		}
 
-		self.stash_and_reset_pc();
-
-		// See comments on `NativeFrame`
-		self.frame_stack
-			.push(StackFrame::Native(NativeFrame { method }));
+		match Frame::new(self, method) {
+			Throws::Ok(frame) => {
+				self.stash_and_reset_pc();
+				self.frame_stack.push(StackFrame::Real(frame));
+			},
+			Throws::Exception(e) => {
+				e.throw(self);
+				return;
+			},
+		}
 
 		let cif = method.prepare_cif();
 
@@ -710,7 +714,7 @@ impl JavaThread {
 	}
 
 	fn stash_and_reset_pc(&self) {
-		if let Some(current_frame) = self.frame_stack.current() {
+		if let Some(current_frame) = self.frame_stack.current().and_then(|f| f.as_java()) {
 			current_frame.stash()
 		}
 
@@ -718,7 +722,7 @@ impl JavaThread {
 	}
 
 	fn restore_pc(&self) {
-		if let Some(current_frame) = self.frame_stack.current() {
+		if let Some(current_frame) = self.frame_stack.current().and_then(|f| f.as_java()) {
 			self.pc.store(current_frame.stashed_pc(), Ordering::Relaxed);
 		}
 	}
@@ -729,8 +733,9 @@ impl JavaThread {
 			let _ = self.frame_stack.pop();
 		}
 
-		match self.frame_stack.current() {
+		match self.frame_stack.current().filter(|f| f.is_java()) {
 			Some(current_frame) => {
+				let current_frame = current_frame.expect_java();
 				unsafe { current_frame.apply_stash() }
 
 				// Push the return value of the previous frame if there is one
@@ -898,6 +903,7 @@ impl JavaThread {
 		while let Some((method, current_frame_pc)) = self
 			.frame_stack
 			.current()
+			.and_then(|frame| frame.as_java())
 			.map(|frame| (frame.method(), frame.stashed_pc()))
 		{
 			// If an exception handler that matches objectref is found, it contains the location of the code intended to handle this exception.
@@ -906,6 +912,7 @@ impl JavaThread {
 					let current_frame = self
 						.frame_stack
 						.current()
+						.map(Frame::expect_java)
 						.expect("frame should still be on stack");
 					// The pc register is reset to that location, the operand stack of the current frame is cleared, objectref
 					// is pushed back onto the operand stack, and execution continues.
