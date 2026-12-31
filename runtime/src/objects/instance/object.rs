@@ -215,8 +215,8 @@ pub trait Object: Copy + Sized {
 			(&*raw.cast::<T::Counterpart>()).compare_exchange(
 				current,
 				new,
-				Ordering::Acquire,
-				Ordering::Relaxed,
+				Ordering::SeqCst,
+				Ordering::SeqCst,
 			)
 		}
 	}

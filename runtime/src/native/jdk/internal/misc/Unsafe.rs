@@ -216,7 +216,7 @@ extern "C" fn compareAndExchangeInt(
 			&*raw
 		};
 		return atomic
-			.compare_exchange(expected, value, Ordering::Acquire, Ordering::Relaxed)
+			.compare_exchange(expected, value, Ordering::SeqCst, Ordering::SeqCst)
 			.unwrap_or_else(|v| v);
 	}
 
@@ -252,7 +252,7 @@ extern "C" fn compareAndExchangeLong(
 			&*raw
 		};
 		return atomic
-			.compare_exchange(expected, value, Ordering::Acquire, Ordering::Relaxed)
+			.compare_exchange(expected, value, Ordering::SeqCst, Ordering::SeqCst)
 			.unwrap_or_else(|v| v);
 	}
 
@@ -261,14 +261,27 @@ extern "C" fn compareAndExchangeLong(
 
 #[jni_call]
 extern "C" fn compareAndSetReference(
-	env: JniEnv,
-	this: JObject, // jdk.internal.misc.Unsafe
+	_env: JniEnv,
+	_this: JObject, // jdk.internal.misc.Unsafe
 	object: JObject,
 	offset: jlong,
 	expected: JObject,
 	value: JObject,
 ) -> jboolean {
-	compareAndExchangeReference(env, this, object, offset, expected, value) == expected
+	let Some(object) = (unsafe { object.to_reference() }) else {
+		panic!("should be checked by the jdk");
+	};
+
+	let expected = unsafe { expected.to_reference_maybe_null() };
+	let value = unsafe { value.to_reference_maybe_null() };
+
+	let expected_usize = expected.raw_tagged() as usize;
+	let value_usize = value.raw_tagged() as usize;
+
+	let ret =
+		unsafe { object.compare_exchange::<usize>(offset as usize, expected_usize, value_usize) };
+
+	ret == expected_usize
 }
 
 #[jni_call]
