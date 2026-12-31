@@ -1,7 +1,8 @@
+use crate::globals::mirrors::primitive_array_mirror_for;
 use crate::native::jni::JniEnvExt;
 use crate::native::jni::references::JObjectExt;
 use crate::objects::instance::array::{
-	ObjectArrayInstance, PrimitiveArrayInstance, PrimitiveArrayInstanceRef,
+	Array, ObjectArrayInstance, PrimitiveArrayInstance, PrimitiveArrayInstanceRef,
 };
 use crate::objects::reference::{Reference, ReferenceType};
 use crate::thread::exceptions::{handle_exception, throw_with_ret};
@@ -138,11 +139,53 @@ pub extern "C" fn JVM_NewArray(env: JniEnv, element_class: JClass, length: jint)
 
 #[jni_call]
 pub extern "C" fn JVM_NewMultiArray(
-	_env: JniEnv,
-	_element_class: JClass,
-	_dimensions: JIntArray,
+	env: JniEnv,
+	element_class: JClass,
+	dimensions: JIntArray,
 ) -> JObject {
-	todo!()
+	let thread = unsafe { env.thread() };
+
+	let Some(element_class) = (unsafe { element_class.to_reference() }) else {
+		throw_with_ret!(JObject::null(), thread, NullPointerException);
+	};
+
+	let Some(dimensions) = (unsafe { dimensions.to_reference() }) else {
+		throw_with_ret!(JObject::null(), thread, NullPointerException);
+	};
+
+	let dimensions = dimensions.extract_primitive_array();
+	if !(1..=(MAX_DIM as usize)).contains(&dimensions.len()) {
+		throw_with_ret!(JObject::null(), thread, IllegalArgumentException);
+	}
+
+	let dimensions = dimensions.as_slice::<jint>();
+	for dim in dimensions {
+		if *dim < 0 {
+			throw_with_ret!(JObject::null(), thread, NegativeArraySizeException, "{dim}");
+		}
+	}
+
+	let mirror = element_class.extract_mirror();
+	let element_class = if mirror.is_primitive() {
+		primitive_array_mirror_for(mirror.primitive_target()).target_class()
+	} else {
+		let class = mirror.target_class();
+		if class.is_array() && class.unwrap_array_instance().dimensions >= MAX_DIM {
+			throw_with_ret!(JObject::null(), thread, IllegalArgumentException);
+		}
+
+		class
+	};
+
+	let ret = handle_exception!(
+		JObject::null(),
+		thread,
+		ObjectArrayInstance::new_multidimensional(dimensions.iter().copied(), element_class)
+	);
+
+	thread
+		.jni_refs()
+		.allocate_wrapped(Reference::object_array(ret))
 }
 
 #[jni_call]
