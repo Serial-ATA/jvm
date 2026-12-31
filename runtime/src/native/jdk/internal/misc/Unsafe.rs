@@ -536,7 +536,8 @@ extern "C" fn park(
 	// > the given time nanoseconds have elapsed, or if absolute, the given deadline in milliseconds
 	// > since Epoch has passed
 	let timeout = if is_absolute {
-		platform::time::elapsed().saturating_sub(Duration::from_millis(time as u64))
+		let deadline = Duration::from_millis(time as u64);
+		deadline.saturating_sub(platform::time::now())
 	} else {
 		Duration::from_nanos(time as u64)
 	};
