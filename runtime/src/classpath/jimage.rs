@@ -1,12 +1,12 @@
 use crate::native::jvm::system::SYSTEM_PROPERTIES;
 use crate::native::jvm::vm::JVM_IsPreviewEnabled;
 
-use common::int_types::u1;
-use jimage::JImage;
-
 use std::fs::File;
 use std::path::PathBuf;
 use std::sync::OnceLock;
+
+use common::int_types::u1;
+use jimage::JImage;
 
 static JIMAGE_FILE: OnceLock<Option<JImage>> = OnceLock::new();
 

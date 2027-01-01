@@ -474,6 +474,29 @@ impl JObjectExt for jobject {
 	}
 }
 
+/// Methods for JNI class handles
+pub trait JClassExt: JObjectExt {
+	/// Attempt to derive a [`MirrorInstanceRef`] from the object
+	///
+	/// This returns `None` for null pointers
+	///
+	/// # Safety
+	///
+	/// This must only be called with objects created via other JNI methods
+	///
+	/// # Panics
+	///
+	/// Panics if the derived [`Reference`] doesn't represent a mirror.
+	unsafe fn to_mirror(self) -> Option<MirrorInstanceRef>;
+}
+
+impl JClassExt for jclass {
+	unsafe fn to_mirror(self) -> Option<MirrorInstanceRef> {
+		let r = unsafe { self.to_reference() };
+		r.map(Reference::extract_mirror)
+	}
+}
+
 /// Split a JNI reference into its parts
 ///
 /// JNI reference pointers have the following structure:

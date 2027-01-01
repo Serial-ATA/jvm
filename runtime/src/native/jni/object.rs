@@ -1,4 +1,4 @@
-use super::references::JObjectExt;
+use super::references::{JClassExt, JObjectExt};
 use crate::objects::instance::class::ClassInstance;
 use crate::objects::reference::Reference;
 use crate::thread::JavaThread;
@@ -110,17 +110,19 @@ pub unsafe extern "system" fn IsInstanceOf(
 	obj: jobject,
 	clazz: jclass,
 ) -> jboolean {
-	let obj = unsafe { clazz.to_reference() };
+	let obj = unsafe { obj.to_reference() };
 	let Some(obj) = obj else {
+		// https://docs.oracle.com/en/java/javase/23/docs/specs/jni/functions.html#isinstanceof:
+		//
+		// > A NULL object can be cast to any class.
+		return true;
+	};
+
+	let Some(mirror) = (unsafe { clazz.to_mirror() }) else {
 		return false;
 	};
 
-	let class_obj = unsafe { clazz.to_reference() };
-	let Some(class_obj) = class_obj else {
-		return false;
-	};
-
-	obj.is_instance_of(class_obj.extract_instance_class())
+	obj.is_instance_of(mirror.target_class())
 }
 
 pub unsafe extern "system" fn GetObjectRefType(env: *mut JNIEnv, obj: jobject) -> jobjectRefType {
