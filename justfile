@@ -5,6 +5,8 @@
 
 export JAVA_VERSION := "28"
 export TARGET_OPENJDK_TAG := "jdk-28+26"
+export JTREG_JDK := "25"
+export JTREG_TAG := "jtreg-8.3+1"
 
 # -----------------------------------------------------------------------------
 # TARGETS:
@@ -16,6 +18,7 @@ GENERATED_DIR := PROJECT_ROOT / "generated"
 BUILD_DIR := PROJECT_ROOT / "build"
 DIST_DIR := BUILD_DIR / "dist"
 OUT_DIR := BUILD_DIR / "out"
+TEST_DIR := BUILD_DIR / "test"
 HOST_TRIPLE := `rustc -vV | awk '/host:/ { print $2 }'`
 
 default: debug
@@ -23,12 +26,30 @@ default: debug
 # Clean up all build artifacts
 clean:
     cargo clean
-    rm -r {{ DIST_DIR }} {{ OUT_DIR }} {{ GENERATED_DIR }}
+    rm -rf {{ DIST_DIR }} {{ OUT_DIR }} {{ TEST_DIR }} {{ GENERATED_DIR }}
 
 # Run `cargo test`
 test *ARGS: debug
     just dist --profile debug --target {{ HOST_TRIPLE }} --no-native-libs
     TEST_JAVA_HOME={{ DIST_DIR }} RUSTFLAGS="-C prefer-dynamic" cargo -Z unstable-options test {{ ARGS }}
+
+# Test against the OpenJDK test suite
+test-jdk test="hotspot:tier1":
+    just _build-image release
+
+    mkdir -p "{{ TEST_DIR }}"
+    docker build --progress=plain -t sj-test \
+        --build-arg JAVA_VERSION={{ JAVA_VERSION }} \
+        --build-arg OPENJDK_TAG={{ TARGET_OPENJDK_TAG }} \
+        --build-arg JTREG_JDK={{ JTREG_JDK }} \
+        --build-arg JTREG_TAG={{ JTREG_TAG }} \
+        -f {{ "docker" / "test.Dockerfile" }} .
+    docker run --rm \
+        -e TEST={{ test }} \
+        -e HOST_UID=$(id -u) \
+        -e HOST_GID=$(id -g) \
+        -v "{{ TEST_DIR }}:/results" \
+        sj-test
 
 # Run `cargo clippy`
 lint *ARGS:

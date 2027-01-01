@@ -1,11 +1,11 @@
 .git
 .idea
 **/.venv
+**/__pycache__
 target
 generated
 build/dist
 build/out
 build/cache
 build/test
-**/__pycache__
 *.class

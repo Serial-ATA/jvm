@@ -30,6 +30,7 @@ generated
 build/cache
 build/out
 build/dist
+build/test
 
 # IDE config
 .idea
