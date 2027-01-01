@@ -29,7 +29,7 @@ pub enum VersionFlag {
 pub enum LaunchTarget {
 	Class(String),
 	Jar(String),
-	Source(String),
+	Source,
 	Module(String),
 }
 
@@ -39,7 +39,7 @@ impl LaunchTarget {
 			LaunchTarget::Class(_) => LaunchMode::Class,
 			LaunchTarget::Jar(_) => LaunchMode::Jar,
 			LaunchTarget::Module(_) => LaunchMode::Module,
-			LaunchTarget::Source(_) => LaunchMode::Source,
+			LaunchTarget::Source => LaunchMode::Source,
 		}
 	}
 
@@ -47,8 +47,9 @@ impl LaunchTarget {
 		match self {
 			LaunchTarget::Class(target)
 			| LaunchTarget::Jar(target)
-			| LaunchTarget::Module(target)
-			| LaunchTarget::Source(target) => target.as_str(),
+			| LaunchTarget::Module(target) => target.as_str(),
+			// Special case for source targets, delegate to `SourceLauncher`
+			LaunchTarget::Source => "jdk.compiler/com.sun.tools.javac.launcher.SourceLauncher",
 		}
 	}
 }
@@ -163,11 +164,11 @@ impl Args {
 						.add_system_property("-Dsun.java.launcher.mode=source");
 					args.options
 						.add_system_property("--add-modules=ALL-DEFAULT");
-					args.launch_target = Some(LaunchTarget::Source(
-						target_path.to_str().ok_or(Error::NonUtf8Path)?.to_string(),
-					));
+
+					// Keep `target` in `cli_args` so it gets passed to `SourceLauncher`, see `LaunchTarget::target()`
+					args.launch_target = Some(LaunchTarget::Source);
 				} else {
-					// Only consume for class targets, not source targets
+					// Otherwise, for class targets we can consume it
 					let target = cli_args.next().expect("should exist");
 					args.launch_target = Some(LaunchTarget::Class(target));
 				}
