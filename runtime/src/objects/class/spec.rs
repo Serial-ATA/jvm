@@ -1,15 +1,16 @@
 use crate::globals::PRIMITIVE_TYPE_CODES;
-use crate::java_call;
 use crate::logging::info;
 use crate::objects::class::{Class, ClassPtr};
 use crate::objects::constant_pool::cp_types;
 use crate::objects::field::Field;
 use crate::objects::instance::Instance;
+use crate::objects::instance::class::ClassInstance;
 use crate::objects::method::Method;
 use crate::objects::reference::Reference;
 use crate::symbols::{Symbol, sym};
 use crate::thread::JavaThread;
 use crate::thread::exceptions::{Exception, ExceptionKind, Throws, throw};
+use crate::{globals, java_call};
 
 use std::cell::UnsafeCell;
 use std::collections::HashSet;
@@ -588,7 +589,43 @@ impl Class {
 				ret
 			},
 			ret @ Throws::Exception(_) => {
-				// 11. Otherwise, the class or interface initialization method must have completed abruptly by throwing some exception E.
+				assert!(
+					thread.has_pending_exception(),
+					"exception should already be pending"
+				);
+
+				// 11. Otherwise, the class or interface initialization method must have completed abruptly
+				//     by throwing some exception E. If the class of E is not Error or one of its subclasses,
+				//     then create a new instance of the class ExceptionInInitializerError with E as the argument,
+				//     and use this object in place of E in the following step. If a new instance of
+				//     ExceptionInInitializerError cannot be created because an OutOfMemoryError occurs,
+				//     then use an OutOfMemoryError object in place of E in the following step.
+				if let Some(mut e) = thread.take_pending_exception() {
+					if !e.is_instance_of(globals::classes::java_lang_Error()) {
+						let error_class = globals::classes::java_lang_ExceptionInInitializerError();
+
+						let error = Reference::class(ClassInstance::new(error_class));
+						let constructor = error_class
+							.vtable()
+							.find_local(
+								sym!(object_initializer_name),
+								sym!(Throwable_void_signature),
+								MethodAccessFlags::NONE,
+							)
+							.expect("should exist");
+
+						java_call!(
+							thread,
+							constructor,
+							Operand::Reference(error),
+							Operand::Reference(e),
+						)?;
+
+						e = error;
+					}
+
+					thread.set_pending_exception(e);
+				}
 
 				// 12. Acquire LC, label the Class object for C as erroneous, notify all waiting threads, release LC, and complete this
 				//     procedure abruptly with reason E or its replacement as determined in the previous step.

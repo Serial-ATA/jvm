@@ -190,11 +190,13 @@ fn load_global_classes() -> Throws<()> {
 		java_lang_Thread_FieldHolder,
 		java_lang_ThreadGroup,
 		java_lang_Throwable,
+		java_lang_Error,
 		java_lang_Cloneable,
 		java_io_Serializable,
 		java_lang_ref_Reference,
 		java_lang_ref_Finalizer,
 		java_lang_VirtualMachineError,
+		java_lang_ExceptionInInitializerError,
 		// StackWalker stuff
 		java_lang_StackStreamFactory_AbstractStackWalker,
 		java_lang_StackWalker,

@@ -264,6 +264,7 @@ vm_symbols::define_symbols! {
 
 	// Throwables
 	java_lang_Throwable: "java/lang/Throwable",
+	java_lang_Error: "java/lang/Error",
 	java_lang_StackTraceElement: "java/lang/StackTraceElement",
 
 	java_lang_VirtualMachineError: "java/lang/VirtualMachineError",
@@ -273,6 +274,7 @@ vm_symbols::define_symbols! {
 	java_lang_UnsupportedClassVersionError: "java/lang/UnsupportedClassVersionError",
 	java_lang_NoClassDefFoundError: "java/lang/NoClassDefFoundError",
 	java_lang_ClassNotFoundException: "java/lang/ClassNotFoundException",
+	java_lang_ExceptionInInitializerError: "java/lang/ExceptionInInitializerError",
 	java_lang_ClassCastException: "java/lang/ClassCastException",
 	java_lang_InstantiationError: "java/lang/InstantiationError",
 	java_lang_VerifyError: "java/lang/VerifyError",
