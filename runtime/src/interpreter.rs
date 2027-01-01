@@ -1289,10 +1289,14 @@ impl Interpreter {
             return;
         }
 		
-		let counts = frame.popn(dimensions as usize).into_iter().map(|op| op.expect_int());
+		let counts: Vec<_> = frame
+			.popn(dimensions as usize)
+			.into_iter()
+			.map(|op| op.expect_int())
+			.collect();
 		
         let array_ref;
-        match ObjectArrayInstance::new_multidimensional(counts, class) {
+        match ObjectArrayInstance::new_multidimensional(&counts, class) {
             Throws::Ok(array) => array_ref = array,
             Throws::Exception(e) => {
                 e.throw(frame.thread());
@@ -1300,6 +1304,6 @@ impl Interpreter {
             }
         }
         
-        frame.push_reference(Reference::object_array(array_ref));
+        frame.push_reference(array_ref);
 	}
 }

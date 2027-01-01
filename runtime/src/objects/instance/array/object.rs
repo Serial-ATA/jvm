@@ -113,86 +113,59 @@ impl ObjectArrayInstance {
 	}
 
 	// https://docs.oracle.com/javase/specs/jvms/se23/html/jvms-6.html#jvms-6.5.multianewarray
-	pub fn new_multidimensional(
-		counts: impl IntoIterator<Item = s4>,
-		array_class: ClassPtr,
-	) -> Throws<ObjectArrayInstanceRef> {
-		fn inner(
-			parent: ObjectArrayInstanceRef,
-			parent_count: s4,
-			counts: &mut impl Iterator<Item = s4>,
-			array_class: ClassPtr,
-		) -> Throws<()> {
-			let Some(count) = counts.next() else {
-				return Throws::Ok(());
-			};
+	pub fn new_multidimensional(counts: &[s4], array_class: ClassPtr) -> Throws<Reference> {
+		fn inner(counts: &[s4], array_class: ClassPtr) -> Throws<Reference> {
+			let (&count, rest) = counts.split_first().expect("counts must not be empty");
 
 			let component_name = array_class.array_component_name();
+			if PRIMITIVE_TYPE_CODES.contains(&component_name) {
+				assert!(rest.is_empty(), "primitives can only be at the bottom");
 
-			if !PRIMITIVE_TYPE_CODES.contains(&component_name) {
+				let component = PRIMITIVE_TYPE_CODES_TO_ARRAY_CODES
+					.iter()
+					.find_map(|(sym, code)| {
+						if *sym == component_name {
+							Some(*code)
+						} else {
+							None
+						}
+					})
+					.expect("all primitive component types should be covered");
+
+				let array = PrimitiveArrayInstance::new_from_type(component as _, count)?;
+				return Throws::Ok(Reference::array(array));
+			}
+
+			let instance = ObjectArrayInstance::new_inner(count as usize, array_class)?;
+			if !rest.is_empty() {
 				let component_class = array_class
 					.loader()
 					.load(component_name)
 					.expect("component classes must exist");
 
-				for i in 0..parent_count {
-					let instance = ObjectArrayInstance::new(count, array_class)?;
-					inner(instance, parent_count, counts, component_class)?;
-					parent.store(i, Reference::object_array(instance))?;
+				for i in 0..count {
+					let child = inner(rest, component_class)?;
+					instance.store(i, child)?;
 				}
-
-				return Throws::Ok(());
 			}
 
-			assert!(
-				counts.next().is_none(),
-				"primitives can only be at the bottom"
-			);
-
-			let component = PRIMITIVE_TYPE_CODES_TO_ARRAY_CODES
-				.iter()
-				.find_map(|(sym, code)| {
-					if *sym == component_name {
-						Some(*code)
-					} else {
-						None
-					}
-				})
-				.expect("all primitive component types should be covered");
-
-			for i in 0..parent_count {
-				let array = PrimitiveArrayInstance::new_from_type(component as _, count)?;
-				parent.store(i, Reference::array(array))?;
-			}
-
-			Throws::Ok(())
+			Throws::Ok(Reference::object_array(instance))
 		}
 
 		assert!(
 			array_class.is_array(),
 			"multi-dimensional arrays must have array component types"
 		);
+		assert!(
+			!counts.is_empty(),
+			"multi-dimensional arrays must have at least one dimension"
+		);
 
-		let mut counts = counts.into_iter();
+		if counts.iter().any(|count| count.is_negative()) {
+			throw!(@DEFER NegativeArraySizeException);
+		}
 
-		let initial_count = counts
-			.next()
-			.expect("multi-dimensional arrays must have at least one element");
-		let initial_instance = Self::new(initial_count, array_class)?;
-
-		let component_name = array_class.array_component_name();
-		let component_class = array_class
-			.loader()
-			.load(component_name)
-			.expect("component classes must exist");
-		inner(
-			initial_instance,
-			initial_count,
-			&mut counts,
-			component_class,
-		)?;
-
-		Throws::Ok(initial_instance)
+		inner(counts, array_class)
 	}
 
 	/// Get the array's component class

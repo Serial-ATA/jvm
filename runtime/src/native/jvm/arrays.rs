@@ -1,6 +1,6 @@
-use crate::globals::mirrors::primitive_array_mirror_for;
+use crate::classpath::loader::ClassLoader;
 use crate::native::jni::JniEnvExt;
-use crate::native::jni::references::JObjectExt;
+use crate::native::jni::references::{JClassExt, JObjectExt};
 use crate::objects::instance::array::{
 	Array, ObjectArrayInstance, PrimitiveArrayInstance, PrimitiveArrayInstanceRef,
 };
@@ -12,6 +12,7 @@ use std::ffi::c_uchar;
 use ::jni::env::JniEnv;
 use ::jni::objects::{JArray, JClass, JIntArray, JObject};
 use ::jni::sys::{jboolean, jint, jvalue};
+use classfile::FieldType;
 use native_macros::jni_call;
 
 /// Maximum number of array dimensions
@@ -145,9 +146,13 @@ pub extern "C" fn JVM_NewMultiArray(
 ) -> JObject {
 	let thread = unsafe { env.thread() };
 
-	let Some(element_class) = (unsafe { element_class.to_reference() }) else {
+	let Some(mirror) = (unsafe { element_class.to_mirror() }) else {
 		throw_with_ret!(JObject::null(), thread, NullPointerException);
 	};
+
+	if mirror.is_primitive() && *mirror.primitive_target() == FieldType::Void {
+		throw_with_ret!(JObject::null(), thread, IllegalArgumentException);
+	}
 
 	let Some(dimensions) = (unsafe { dimensions.to_reference() }) else {
 		throw_with_ret!(JObject::null(), thread, NullPointerException);
@@ -165,27 +170,24 @@ pub extern "C" fn JVM_NewMultiArray(
 		}
 	}
 
-	let mirror = element_class.extract_mirror();
-	let element_class = if mirror.is_primitive() {
-		primitive_array_mirror_for(mirror.primitive_target()).target_class()
-	} else {
-		let class = mirror.target_class();
-		if class.is_array() && class.unwrap_array_instance().dimensions >= MAX_DIM {
-			throw_with_ret!(JObject::null(), thread, IllegalArgumentException);
-		}
+	let element_class = mirror.target_class();
+	if element_class.is_array() && element_class.unwrap_array_instance().dimensions >= MAX_DIM {
+		throw_with_ret!(JObject::null(), thread, IllegalArgumentException);
+	}
 
-		class
-	};
+	let array_class = handle_exception!(
+		JObject::null(),
+		thread,
+		ClassLoader::bootstrap().load(element_class.array_class_name())
+	);
 
 	let ret = handle_exception!(
 		JObject::null(),
 		thread,
-		ObjectArrayInstance::new_multidimensional(dimensions.iter().copied(), element_class)
+		ObjectArrayInstance::new_multidimensional(dimensions, array_class)
 	);
 
-	thread
-		.jni_refs()
-		.allocate_wrapped(Reference::object_array(ret))
+	thread.jni_refs().allocate_wrapped(ret)
 }
 
 #[jni_call]

@@ -497,6 +497,12 @@ impl JClassExt for jclass {
 	}
 }
 
+impl JClassExt for JClass {
+	unsafe fn to_mirror(self) -> Option<MirrorInstanceRef> {
+		unsafe { self.raw().to_mirror() }
+	}
+}
+
 /// Split a JNI reference into its parts
 ///
 /// JNI reference pointers have the following structure:
