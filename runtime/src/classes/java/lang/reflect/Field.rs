@@ -1,3 +1,4 @@
+use crate::classes::AsClassInstanceRef;
 use crate::globals;
 use crate::native::jvm::strings::StringInterner;
 use crate::objects::field::Field;
@@ -48,89 +49,117 @@ pub fn new(field: &Field) -> Throws<ClassInstanceRef> {
 	Throws::Ok(reflect_field)
 }
 
-pub fn clazz(instance: ClassInstanceRef) -> MirrorInstanceRef {
+pub fn clazz<I: AsClassInstanceRef>(instance: I) -> MirrorInstanceRef {
 	instance
+		.as_class_instance_ref()
 		.get_field_value0(clazz_field_index())
 		.expect_reference()
 		.extract_mirror()
 }
 
-pub fn set_clazz(instance: ClassInstanceRef, value: MirrorInstanceRef) {
-	instance.put_field_value0(
+pub fn set_clazz<I: AsClassInstanceRef>(instance: I, value: MirrorInstanceRef) {
+	instance.as_class_instance_ref().put_field_value0(
 		clazz_field_index(),
 		Operand::Reference(Reference::mirror(value)),
 	)
 }
 
-pub fn slot(instance: ClassInstanceRef) -> jint {
-	instance.get_field_value0(slot_field_index()).expect_int()
+pub fn slot<I: AsClassInstanceRef>(instance: I) -> jint {
+	instance
+		.as_class_instance_ref()
+		.get_field_value0(slot_field_index())
+		.expect_int()
 }
 
-pub fn set_slot(instance: ClassInstanceRef, value: jint) {
-	instance.put_field_value0(slot_field_index(), Operand::Int(value))
+pub fn set_slot<I: AsClassInstanceRef>(instance: I, value: jint) {
+	instance
+		.as_class_instance_ref()
+		.put_field_value0(slot_field_index(), Operand::Int(value))
 }
 
-pub fn set_type(instance: ClassInstanceRef, value: MirrorInstanceRef) {
-	instance.put_field_value0(
+pub fn set_type<I: AsClassInstanceRef>(instance: I, value: MirrorInstanceRef) {
+	instance.as_class_instance_ref().put_field_value0(
 		type__field_index(),
 		Operand::Reference(Reference::mirror(value)),
 	)
 }
 
-pub fn name(instance: ClassInstanceRef) -> ClassInstanceRef {
+pub fn name<I: AsClassInstanceRef>(instance: I) -> ClassInstanceRef {
 	instance
+		.as_class_instance_ref()
 		.get_field_value0(name_field_index())
 		.expect_reference()
 		.extract_class()
 }
 
-pub fn set_name(instance: ClassInstanceRef, value: ClassInstanceRef) {
-	instance.put_field_value0(
+pub fn set_name<I: AsClassInstanceRef>(instance: I, value: ClassInstanceRef) {
+	instance.as_class_instance_ref().put_field_value0(
 		name_field_index(),
 		Operand::Reference(Reference::class(value)),
 	)
 }
 
-pub fn modifiers(instance: ClassInstanceRef) -> jint {
+pub fn modifiers<I: AsClassInstanceRef>(instance: I) -> jint {
 	instance
+		.as_class_instance_ref()
 		.get_field_value0(modifiers_field_index())
 		.expect_int()
 }
 
-pub fn set_modifiers(instance: ClassInstanceRef, value: jint) {
-	instance.put_field_value0(modifiers_field_index(), Operand::Int(value))
-}
-
-pub fn set_flags(instance: ClassInstanceRef, value: jint) {
-	instance.put_field_value0(flags_field_index(), Operand::Int(value))
-}
-
-pub fn signature(instance: ClassInstanceRef) -> ClassInstanceRef {
+pub fn set_modifiers<I: AsClassInstanceRef>(instance: I, value: jint) {
 	instance
+		.as_class_instance_ref()
+		.put_field_value0(modifiers_field_index(), Operand::Int(value))
+}
+
+pub fn set_flags<I: AsClassInstanceRef>(instance: I, value: jint) {
+	instance
+		.as_class_instance_ref()
+		.put_field_value0(flags_field_index(), Operand::Int(value))
+}
+
+pub fn signature<I: AsClassInstanceRef>(instance: I) -> ClassInstanceRef {
+	instance
+		.as_class_instance_ref()
 		.get_field_value0(signature_field_index())
 		.expect_reference()
 		.extract_class()
 }
 
-pub fn set_signature(instance: ClassInstanceRef, value: ClassInstanceRef) {
-	instance.put_field_value0(
+pub fn set_signature<I: AsClassInstanceRef>(instance: I, value: ClassInstanceRef) {
+	instance.as_class_instance_ref().put_field_value0(
 		signature_field_index(),
 		Operand::Reference(Reference::class(value)),
 	)
 }
 
-pub fn annotations(instance: ClassInstanceRef) -> PrimitiveArrayInstanceRef {
+pub fn annotations<I: AsClassInstanceRef>(instance: I) -> PrimitiveArrayInstanceRef {
 	instance
+		.as_class_instance_ref()
 		.get_field_value0(annotations_field_index())
 		.expect_reference()
 		.extract_primitive_array()
 }
 
-pub fn set_annotations(instance: ClassInstanceRef, value: PrimitiveArrayInstanceRef) {
-	instance.put_field_value0(
+pub fn set_annotations<I: AsClassInstanceRef>(instance: I, value: PrimitiveArrayInstanceRef) {
+	instance.as_class_instance_ref().put_field_value0(
 		annotations_field_index(),
 		Operand::Reference(Reference::array(value)),
 	)
+}
+
+/// Get the [`Field`] that this `java.lang.reflect.Field` references
+pub fn vmtarget<I: AsClassInstanceRef>(instance: I) -> &'static Field {
+	let instance = instance.as_class_instance_ref();
+
+	let target = clazz(instance);
+	let slot = slot(instance);
+
+	target
+		.target_class()
+		.fields()
+		.nth(slot as usize)
+		.expect("malformed java.lang.reflect.Field")
 }
 
 crate::classes::field_module! {

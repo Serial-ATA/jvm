@@ -463,8 +463,18 @@ extern "C" fn arrayLayout(_env: JniEnv, _this: JObject, _array: JArray) -> jint 
 }
 
 #[jni_call]
-extern "C" fn fieldLayout(_env: JniEnv, _this: JObject, _obj: JObject) -> jint {
-	unimplemented!("jdk.internal.misc.Unsafe#fieldLayout")
+extern "C" fn fieldLayout(_env: JniEnv, _this: JObject, field: JObject) -> jint {
+	// From `jdk.internal.misc.Unsafe#NON_FLAT_LAYOUT`
+	const NON_FLAT_LAYOUT: jint = 0;
+
+	let Some(field) = (unsafe { field.to_reference() }) else {
+		panic!("should be checked by the jdk");
+	};
+
+	// Just to verify the `field` is valid, we don't actually support alternative layouts (yet)
+	let _field = classes::java::lang::reflect::Field::vmtarget(field);
+
+	NON_FLAT_LAYOUT
 }
 
 #[jni_call]
@@ -818,16 +828,7 @@ extern "C" fn objectFieldOffset0(
 		panic!("should be checked by the jdk");
 	};
 
-	let instance = field.extract_class();
-
-	let target = classes::java::lang::reflect::Field::clazz(instance);
-	let slot = classes::java::lang::reflect::Field::slot(instance);
-
-	let field = target
-		.target_class()
-		.fields()
-		.nth(slot as usize)
-		.expect("malformed java.lang.reflect.Field");
+	let field = classes::java::lang::reflect::Field::vmtarget(field);
 	if field.is_static() {
 		throw_with_ret!(0, thread, IllegalArgumentException);
 	}
@@ -892,14 +893,7 @@ extern "C" fn staticFieldOffset0(
 		throw_with_ret!(0, thread, IllegalArgumentException);
 	}
 
-	let slot = classes::java::lang::reflect::Field::slot(field);
-	let class = classes::java::lang::reflect::Field::clazz(field);
-
-	let field = class
-		.target_class()
-		.fields()
-		.nth(slot as usize)
-		.expect("malformed java.lang.reflect.Field");
+	let field = classes::java::lang::reflect::Field::vmtarget(field);
 	field.offset() as jlong
 }
 
