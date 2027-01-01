@@ -1,4 +1,4 @@
-use super::references::JObjectExt;
+use super::references::{JClassExt, JObjectExt};
 use crate::classpath::loader::ClassLoader;
 use crate::objects::class::Class;
 use crate::objects::reference::Reference;
@@ -98,19 +98,19 @@ pub unsafe extern "system" fn IsAssignableFrom(
 	sub: jclass,
 	sup: jclass,
 ) -> jboolean {
-	let sub_obj = unsafe { sub.to_reference() };
-	let sup_obj = unsafe { sup.to_reference() };
+	let sub_mirror = unsafe { sub.to_mirror() };
+	let sup_mirror = unsafe { sup.to_mirror() };
 
-	let (Some(sub), Some(sup)) = (sub_obj, sup_obj) else {
+	let (Some(sub_mirror), Some(sup_mirror)) = (sub_mirror, sup_mirror) else {
 		panic!("Invalid arguments to `IsAssignableFrom`");
 	};
 
-	let sub = sub.extract_target_class();
-	let sup = sup.extract_target_class();
-
-	if sub.mirror().is_primitive() && sup.mirror().is_primitive() {
-		return sub == sup;
+	if sub_mirror.is_primitive() || sup_mirror.is_primitive() {
+		return sub_mirror == sup_mirror;
 	}
 
-	return sub.is_subclass_of(sup) || sub.implements(sup);
+	let sub = sub_mirror.target_class();
+	let sup = sup_mirror.target_class();
+
+	sub.can_cast_to(sup)
 }
