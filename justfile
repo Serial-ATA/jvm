@@ -27,34 +27,40 @@ clean:
 
 # Run `cargo test`
 test *ARGS: debug
-    just dist --profile debug --no-native-libs
-    TEST_JAVA_HOME={{ DIST_DIR }} RUSTFLAGS="-C prefer-dynamic" cargo +nightly -Z unstable-options test {{ ARGS }}
+    just dist --profile debug --target {{ HOST_TRIPLE }} --no-native-libs
+    TEST_JAVA_HOME={{ DIST_DIR }} RUSTFLAGS="-C prefer-dynamic" cargo -Z unstable-options test {{ ARGS }}
 
 # Run `cargo clippy`
 lint *ARGS:
-    cargo +nightly -Z unstable-options clippy {{ ARGS }}
+    cargo -Z unstable-options clippy {{ ARGS }}
 
 # Run `cargo doc`
 doc *ARGS:
-    cargo +nightly -Z unstable-options doc {{ ARGS }}
+    cargo -Z unstable-options doc {{ ARGS }}
 
 # Build the entire project in debug
 debug:
-    cargo +nightly -Z unstable-options build --workspace
+    cargo -Z unstable-options build --workspace --target {{ HOST_TRIPLE }}
 
 # Build the entire project in release
 release:
-    cargo +nightly -Z unstable-options build --release --workspace --target {{ HOST_TRIPLE }}
+    cargo -Z unstable-options build --release --workspace --target {{ HOST_TRIPLE }}
+
+_build-image JUST_TARGET:
+    docker build -t sj-{{ JUST_TARGET }} \
+        --build-arg JAVA_VERSION={{ JAVA_VERSION }} \
+        --build-arg JUST_TARGET={{ JUST_TARGET }} \
+        -f docker/build.Dockerfile .
 
 # Build the entire project in release with ASan
 release-asan:
-    RUSTFLAGS="--cfg asan -Z sanitizer=address -C force-frame-pointers=yes -C link-arg=-Wl,--export-dynamic-symbol=__asan_* -C link-arg=-Wl,--export-dynamic-symbol=__sanitizer_* -C link-arg=-Wl,--export-dynamic-symbol=__lsan_* -C link-arg=-Wl,--export-dynamic-symbol=__ubsan_*" cargo +nightly -Z unstable-options -Z build-std build --release --workspace --target {{ HOST_TRIPLE }}
+    RUSTFLAGS="--cfg asan -Z sanitizer=address -C force-frame-pointers=yes -C link-arg=-Wl,--export-dynamic-symbol=__asan_* -C link-arg=-Wl,--export-dynamic-symbol=__sanitizer_* -C link-arg=-Wl,--export-dynamic-symbol=__lsan_* -C link-arg=-Wl,--export-dynamic-symbol=__ubsan_*" cargo -Z unstable-options -Z build-std build --release --workspace --target {{ HOST_TRIPLE }}
 
 native-debug:
-    cargo +nightly -Z unstable-options build -p native-meta
+    cargo -Z unstable-options build -p native-meta
 
 native-release:
-    cargo +nightly -Z unstable-options build --release -p native-meta
+    cargo -Z unstable-options build --release -p native-meta
 
 native: native-debug
 
@@ -74,20 +80,25 @@ print-java-version:
 
 # Build and run the java binary with the provided arguments
 [no-cd]
-java +ARGS: release
-    just _do_java release {{ HOST_TRIPLE }} {{ ARGS }}
+java +ARGS:
+    just _build-image release
+    just _do_java release {{ ARGS }}
 
 # Build the java binary in release mode with ASan and run with the provided arguments
 [no-cd]
-java-asan +ARGS: release-asan
-    just _do_java release {{ HOST_TRIPLE }} {{ ARGS }}
+java-asan +ARGS:
+    just _build-image release-asan
+    just _do_java release-asan {{ ARGS }}
 
 # Build and run the java binary in debug mode with the provided arguments
 [no-cd]
-java-debug +ARGS: debug
-    just _do_java debug "" {{ ARGS }}
+java-debug +ARGS:
+    just _build-image debug
+    just _do_java debug {{ ARGS }}
 
 [no-cd]
-_do_java PROFILE TARGET +ARGS:
-    just dist --profile {{ PROFILE }} {{ if TARGET != "" { "--target " + TARGET } else { "" } }} --no-native-libs
-    JAVA_HOME={{ DIST_DIR }} {{ DIST_DIR / "bin" / "java" }} -Djava.home={{ DIST_DIR }} {{ ARGS }}
+_do_java JUST_TARGET +ARGS:
+    docker run --rm -i $( [ -t 0 ] && echo -t ) \
+        --user "$(id -u):$(id -g)" \
+        -v "$(pwd):/app" \
+        sj-{{ JUST_TARGET }} {{ ARGS }}
