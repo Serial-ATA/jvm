@@ -245,6 +245,7 @@ vm_symbols::define_symbols! {
 	java_lang_invoke_MethodType: "java/lang/invoke/MethodType",
 	java_lang_invoke_LambdaForm: "java/lang/invoke/LambdaForm",
 	java_lang_reflect_Constructor: "java/lang/reflect/Constructor",
+	java_lang_reflect_Parameter: "java/lang/reflect/Parameter",
 	java_lang_reflect_Method: "java/lang/reflect/Method",
 	java_lang_reflect_Field: "java/lang/reflect/Field",
 	java_lang_Thread: "java/lang/Thread",
@@ -515,6 +516,8 @@ vm_symbols::define_symbols! {
 	classEnabled,
 	packageEnabled,
 	deflt,
+	executable,
+	index,
 
 	// Injected fields
 	loader_ptr,

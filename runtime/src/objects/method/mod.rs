@@ -28,7 +28,7 @@ use classfile::attribute::{Attribute, Code, LineNumber};
 use classfile::constant_pool::types::ConstantPoolEntryError;
 use classfile::{FieldType, MethodDescriptor, MethodInfo};
 use common::array::IntoJByte;
-use common::int_types::{s4, u1};
+use common::int_types::{s4, u1, u2};
 use instructions::Operand;
 
 #[derive(Default, PartialEq, Eq, Debug)]
@@ -294,6 +294,13 @@ impl Method {
 	}
 }
 
+/// A resolve parameter, from the [`MethodParameters`] attribute
+pub struct Parameter {
+	/// The name of the parameter, if applicable
+	pub name: Option<Symbol>,
+	pub access_flags: u2,
+}
+
 // Getters
 impl Method {
 	#[inline]
@@ -352,6 +359,35 @@ impl Method {
 					.get::<cp_types::ConstantUtf8>(signature_attr.signature_index)
 					.expect("resolution of method signatures should not fail")
 			})
+	}
+
+	/// The parameters of the method, from the [`MethodParameters`] attribute
+	///
+	/// Returns `None` if no attribute exists. However, an attribute existing does _not_ guarantee
+	/// that the returned iterator is non-empty.
+	///
+	/// # Exceptions
+	///
+	/// Will throw if the parameters point to invalid constant pool indices
+	pub fn parameters(&self) -> Option<impl ExactSizeIterator<Item = Throws<Parameter>>> {
+		let raw_params = self
+			.attributes
+			.iter()
+			.find_map(Attribute::method_parameters)?;
+
+		let cp = self.class().constant_pool().unwrap();
+		Some(raw_params.parameters.iter().map(|param| {
+			let name = if param.name_index == 0 {
+				None
+			} else {
+				Some(cp.get::<cp_types::ConstantUtf8>(param.name_index)?)
+			};
+
+			Throws::Ok(Parameter {
+				name,
+				access_flags: param.access_flags,
+			})
+		}))
 	}
 
 	pub fn exception_types(&self) -> Throws<ObjectArrayInstanceRef> {

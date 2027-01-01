@@ -731,8 +731,54 @@ pub extern "C" fn JVM_GetFieldTypeAnnotations(_env: JniEnv, _field: JObject) -> 
 }
 
 #[jni_call]
-pub extern "C" fn JVM_GetMethodParameters(_env: JniEnv, _method: JObject) -> JObjectArray {
-	todo!()
+pub extern "C" fn JVM_GetMethodParameters(env: JniEnv, method: JObject) -> JObjectArray {
+	let thread = unsafe { env.thread() };
+
+	handle_exception!(
+		JObjectArray::null(),
+		thread,
+		classes::java::lang::reflect::Parameter::init()
+	);
+
+	let this = unsafe { method.to_reference() }.expect("invalid method reference");
+	let Some(vmtarget) = classes::java::lang::reflect::Method::vmtarget(this) else {
+		return JObjectArray::null();
+	};
+
+	let Some(mut parameters) = vmtarget.parameters() else {
+		return JObjectArray::null();
+	};
+
+	let ret = handle_exception!(
+		JObjectArray::null(),
+		thread,
+		ObjectArrayInstance::new(
+			parameters.len() as jint,
+			globals::classes::java_lang_reflect_Parameter()
+		)
+	);
+
+	for (index, param) in parameters.enumerate() {
+		let param_obj = handle_exception!(
+			JObjectArray::null(),
+			thread,
+			param.and_then(|param| {
+				classes::java::lang::reflect::Parameter::new(
+					param.name,
+					param.access_flags as jint,
+					this,
+					index as jint,
+				)
+			})
+		);
+
+		// SAFETY: Guaranteed to be within bounds
+		unsafe {
+			ret.store_unchecked(index, Reference::class(param_obj));
+		}
+	}
+
+	thread.jni_refs().allocate_wrapped(ret)
 }
 
 #[jni_call]

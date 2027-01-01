@@ -1,6 +1,8 @@
 use crate::accessflags::MethodAccessFlags;
 use crate::attribute::resolved::ResolvedAnnotation;
-use crate::attribute::{Attribute, AttributeType, Code, LineNumber, LineNumberTable};
+use crate::attribute::{
+	Attribute, AttributeType, Code, LineNumber, LineNumberTable, MethodParameters,
+};
 use crate::constant_pool::ConstantPool;
 use crate::constant_pool::types::ConstantPoolEntryError;
 use crate::error::ClassFileParseError;
@@ -41,6 +43,13 @@ impl MethodInfo {
 		}
 
 		None
+	}
+
+	/// The `MethodParameters` attribute, if one exists
+	pub fn parameters(&self) -> Option<&MethodParameters> {
+		self.attributes
+			.iter()
+			.find_map(Attribute::method_parameters)
 	}
 
 	pub fn runtime_visible_annotations<'a>(
